@@ -1,5 +1,5 @@
 import { User, ClassItem, SubjectItem, TimetableSlot, AttendanceRecord, SystemSettings, Student } from '../types';
-import { INITIAL_USERS, INITIAL_CLASSES, INITIAL_SUBJECTS, INITIAL_TIMETABLE, OFFICIAL_MASTER_SCHEDULE, getInitialAttendance, INITIAL_SETTINGS, INITIAL_STUDENTS, ADMIN_SECURITY_PASSCODE, ACCEPTED_SECURITY_PASSCODES } from '../data/initialData';
+import { INITIAL_USERS, INITIAL_CLASSES, INITIAL_SUBJECTS, INITIAL_TIMETABLE, OFFICIAL_MASTER_SCHEDULE, getInitialAttendance, INITIAL_SETTINGS, INITIAL_STUDENTS, ADMIN_SECURITY_PASSCODE, ACCEPTED_SECURITY_PASSCODES, TIMETABLE_SCHEMA_VERSION } from '../data/initialData';
 
 export const stripTeacherTitle = (name: string): string => {
   if (!name) return '';
@@ -24,6 +24,9 @@ const KEYS = {
   OFFLINE_QUEUE: 'gtepat_offline_sync_queue_v10'
 };
 
+let localMutationRevision = 0;
+let activeSyncPromise: Promise<{ success: boolean; cloudSyncedCount: number }> | null = null;
+
 export const StorageService = {
   init() {
     if (!localStorage.getItem(KEYS.USERS)) {
@@ -31,6 +34,24 @@ export const StorageService = {
     }
     if (!localStorage.getItem(KEYS.CLASSES)) {
       localStorage.setItem(KEYS.CLASSES, JSON.stringify(INITIAL_CLASSES));
+    }
+    // Auto-purge jadual induk lama (Sesi 2026) & muatkan Jadual Waktu Induk Sesi 2027
+    const TIMETABLE_MIGRATION_KEY = `gtepat_timetable_migrated_${TIMETABLE_SCHEMA_VERSION}`;
+    if (!localStorage.getItem(TIMETABLE_MIGRATION_KEY)) {
+      localStorage.removeItem(KEYS.TIMETABLE);
+      localStorage.removeItem(KEYS.SUBJECTS);
+      localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(INITIAL_TIMETABLE));
+      localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(INITIAL_SUBJECTS));
+      try {
+        const rawSettings = JSON.parse(localStorage.getItem(KEYS.SETTINGS) || '{}');
+        localStorage.setItem(
+          KEYS.SETTINGS,
+          JSON.stringify({ ...INITIAL_SETTINGS, ...rawSettings, tahun_sesi: '2027' })
+        );
+      } catch {
+        localStorage.setItem(KEYS.SETTINGS, JSON.stringify(INITIAL_SETTINGS));
+      }
+      localStorage.setItem(TIMETABLE_MIGRATION_KEY, 'true');
     }
     if (!localStorage.getItem(KEYS.SUBJECTS)) {
       localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(INITIAL_SUBJECTS));
@@ -125,6 +146,7 @@ export const StorageService = {
   },
 
   resetAllToOfficial() {
+    localMutationRevision++;
     localStorage.setItem(KEYS.USERS, JSON.stringify(INITIAL_USERS));
     localStorage.setItem(KEYS.CLASSES, JSON.stringify(INITIAL_CLASSES));
     localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(INITIAL_SUBJECTS));
@@ -139,12 +161,14 @@ export const StorageService = {
   },
 
   resetTimetableAndClasses() {
+    localMutationRevision++;
     localStorage.setItem(KEYS.CLASSES, JSON.stringify(INITIAL_CLASSES));
     localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(INITIAL_SUBJECTS));
     localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(INITIAL_TIMETABLE));
   },
 
   resetAllPasswordsToDefault() {
+    localMutationRevision++;
     localStorage.setItem(KEYS.USERS, JSON.stringify(INITIAL_USERS));
   },
 
@@ -190,6 +214,7 @@ export const StorageService = {
   },
 
   saveUsers(users: User[]) {
+    localMutationRevision++;
     localStorage.setItem(KEYS.USERS, JSON.stringify(users));
   },
 
@@ -269,6 +294,7 @@ export const StorageService = {
   },
 
   saveClasses(classes: ClassItem[]) {
+    localMutationRevision++;
     localStorage.setItem(KEYS.CLASSES, JSON.stringify(classes));
   },
 
@@ -282,7 +308,7 @@ export const StorageService = {
       guru_kelas: stripTeacherTitle(classData.guru_kelas || 'TIADA GURU'),
       pembantu_guru_kelas: classData.pembantu_guru_kelas ? stripTeacherTitle(classData.pembantu_guru_kelas) : '',
       bil_murid: Number(classData.bil_murid) || 0,
-      qr_code: 'SKK-2026-' + namaUpper.replace(/\s+/g, ''),
+      qr_code: 'SKK-2027-' + namaUpper.replace(/\s+/g, ''),
       created_at: new Date().toISOString()
     };
     list.push(newClass);
@@ -294,22 +320,42 @@ export const StorageService = {
     const list = this.getClasses();
     const idx = list.findIndex(c => c.id === id);
     if (idx !== -1) {
+      const oldNama = list[idx].nama;
       const namaUpper = (updated.nama || list[idx].nama).toUpperCase().trim();
       const updatedFields = { ...updated };
-      if (updatedFields.guru_kelas) {
-        updatedFields.guru_kelas = stripTeacherTitle(updatedFields.guru_kelas);
+      if (updatedFields.guru_kelas !== undefined) {
+        updatedFields.guru_kelas = stripTeacherTitle(updatedFields.guru_kelas || 'TIADA GURU');
       }
-      if (updatedFields.pembantu_guru_kelas) {
-        updatedFields.pembantu_guru_kelas = stripTeacherTitle(updatedFields.pembantu_guru_kelas);
+      if (updatedFields.pembantu_guru_kelas !== undefined) {
+        updatedFields.pembantu_guru_kelas = updatedFields.pembantu_guru_kelas
+          ? stripTeacherTitle(updatedFields.pembantu_guru_kelas)
+          : '';
       }
+      const nextDarjah = updatedFields.darjah !== undefined ? Number(updatedFields.darjah) : list[idx].darjah;
       list[idx] = {
         ...list[idx],
         ...updatedFields,
+        darjah: nextDarjah,
         nama: namaUpper,
-        qr_code: 'SKK-2026-' + namaUpper.replace(/\s+/g, ''),
+        qr_code: 'SKK-2027-' + namaUpper.replace(/\s+/g, ''),
         updated_at: new Date().toISOString()
       };
       this.saveClasses(list);
+
+      if (oldNama.toUpperCase() !== namaUpper) {
+        const studentList = this.getStudents();
+        let studentsChanged = false;
+        const nextStudents = studentList.map(s => {
+          if (s.kelas.toUpperCase() === oldNama.toUpperCase()) {
+            studentsChanged = true;
+            return { ...s, kelas: namaUpper, darjah: nextDarjah };
+          }
+          return s;
+        });
+        if (studentsChanged) {
+          this.saveStudents(nextStudents);
+        }
+      }
     }
   },
 
@@ -340,7 +386,7 @@ export const StorageService = {
         guru_kelas: stripTeacherTitle(c.guru_kelas || 'TIADA GURU'),
         pembantu_guru_kelas: c.pembantu_guru_kelas ? stripTeacherTitle(c.pembantu_guru_kelas) : '',
         bil_murid: Number(c.bil_murid) || 0,
-        qr_code: 'SKK-2026-' + namaUpper.replace(/\s+/g, ''),
+        qr_code: 'SKK-2027-' + namaUpper.replace(/\s+/g, ''),
         created_at: new Date().toISOString()
       };
     });
@@ -359,6 +405,7 @@ export const StorageService = {
   },
 
   saveSubjects(subjects: SubjectItem[]) {
+    localMutationRevision++;
     localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(subjects));
   },
 
@@ -422,10 +469,13 @@ export const StorageService = {
   },
 
   saveTimetable(list: TimetableSlot[]) {
+    localMutationRevision++;
     localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(list));
   },
 
   resetTimetableToOfficial(): TimetableSlot[] {
+    localMutationRevision++;
+    localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(INITIAL_SUBJECTS));
     localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(INITIAL_TIMETABLE));
     return INITIAL_TIMETABLE;
   },
@@ -435,6 +485,7 @@ export const StorageService = {
   },
 
   saveTimetableSlot(slot: Omit<TimetableSlot, 'id'> & { id?: string }) {
+    localMutationRevision++;
     const list = this.getTimetable();
     if (slot.id) {
       const idx = list.findIndex(item => item.id === slot.id);
@@ -459,6 +510,7 @@ export const StorageService = {
   },
 
   deleteTimetableSlot(id: string) {
+    localMutationRevision++;
     const list = this.getTimetable().filter(item => item.id !== id);
     localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(list));
   },
@@ -623,100 +675,120 @@ export const StorageService = {
     if (typeof window === 'undefined' || !navigator.onLine) {
       return { success: false, cloudSyncedCount: 0 };
     }
-    try {
-      // 1. Send current local state to cloud server
-      const localAttendance = this.getAttendance();
-      const localUsers = this.getUsers();
-      const localClasses = this.getClasses();
-      const localSubjects = this.getSubjects();
-      const localTimetable = this.getTimetable();
-      const localStudents = this.getStudents();
-      const localSettings = this.getSettings();
-      const localLogo = this.getCustomLogo();
-
-      const response = await fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          attendance: localAttendance,
-          users: localUsers,
-          classes: localClasses,
-          subjects: localSubjects,
-          timetable: localTimetable,
-          students: localStudents,
-          settings: localSettings,
-          customLogo: localLogo
-        })
-      });
-
-      const contentType = response.headers.get('content-type') || '';
-      if (response.ok && contentType.includes('application/json')) {
-        const json = await response.json();
-        if (json.success && json.data) {
-          // Attendance (merge cloud + any pending local records safely)
-          if (Array.isArray(json.data.attendance)) {
-            const isSim = (r: any) => {
-              if (!r || !r.id) return true;
-              const id = String(r.id);
-              return /^rec_0[1-9]$/.test(id) || id === 'rec_10' || id === 'rec_1787717291228_916';
-            };
-            const validCloud = json.data.attendance.filter((r: any) => !isSim(r));
-            const mergedMap = new Map<string, AttendanceRecord>();
-            validCloud.forEach((r: AttendanceRecord) => mergedMap.set(r.id, r));
-            localAttendance.filter(r => !isSim(r)).forEach(r => {
-              if (!mergedMap.has(r.id)) mergedMap.set(r.id, r);
-            });
-            const merged = Array.from(mergedMap.values()).sort((a, b) =>
-              `${b.tarikh} ${b.masa}`.localeCompare(`${a.tarikh} ${a.masa}`)
-            );
-            localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(merged));
-          }
-
-          // Clear pending offline queue after confirmed JSON sync
-          this.clearOfflineQueue();
-
-          // Users & Passwords (sync cloud user records)
-          if (Array.isArray(json.data.users) && json.data.users.length > 0) {
-            localStorage.setItem(KEYS.USERS, JSON.stringify(json.data.users));
-          }
-
-          // Classes
-          if (Array.isArray(json.data.classes) && json.data.classes.length > 0) {
-            localStorage.setItem(KEYS.CLASSES, JSON.stringify(json.data.classes));
-          }
-
-          // Subjects
-          if (Array.isArray(json.data.subjects) && json.data.subjects.length > 0) {
-            localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(json.data.subjects));
-          }
-
-          // Timetable
-          if (Array.isArray(json.data.timetable) && json.data.timetable.length > 0) {
-            localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(json.data.timetable));
-          }
-
-          // Students
-          if (Array.isArray(json.data.students) && json.data.students.length > 0) {
-            localStorage.setItem(KEYS.STUDENTS, JSON.stringify(json.data.students));
-          }
-
-          // Settings
-          if (json.data.settings) {
-            localStorage.setItem(KEYS.SETTINGS, JSON.stringify(json.data.settings));
-          }
-
-          // Custom Logo
-          if (json.data.customLogo) {
-            localStorage.setItem(KEYS.CUSTOM_LOGO, json.data.customLogo);
-          }
-
-          return { success: true, cloudSyncedCount: json.data.attendance?.length || 0 };
-        }
-      }
-      return { success: false, cloudSyncedCount: 0 };
-    } catch {
-      return { success: false, cloudSyncedCount: 0 };
+    if (activeSyncPromise) {
+      return activeSyncPromise;
     }
+
+    activeSyncPromise = (async () => {
+      try {
+        const startRevision = localMutationRevision;
+        // 1. Send current local state to cloud server
+        const localAttendance = this.getAttendance();
+        const localUsers = this.getUsers();
+        const localClasses = this.getClasses();
+        const localSubjects = this.getSubjects();
+        const localTimetable = this.getTimetable();
+        const localStudents = this.getStudents();
+        const localSettings = this.getSettings();
+        const localLogo = this.getCustomLogo();
+
+        const response = await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            timetableVersion: TIMETABLE_SCHEMA_VERSION,
+            attendance: localAttendance,
+            users: localUsers,
+            classes: localClasses,
+            subjects: localSubjects,
+            timetable: localTimetable,
+            students: localStudents,
+            settings: localSettings,
+            customLogo: localLogo
+          })
+        });
+
+        const contentType = response.headers.get('content-type') || '';
+        if (response.ok && contentType.includes('application/json')) {
+          const json = await response.json();
+          if (json.success && json.data) {
+            // If user made local edits while sync was in-flight, never overwrite them with stale cloud response
+            if (localMutationRevision !== startRevision) {
+              return { success: true, cloudSyncedCount: json.data.attendance?.length || 0 };
+            }
+
+            // Attendance (merge cloud + any pending local records safely)
+            if (Array.isArray(json.data.attendance)) {
+              const isSim = (r: any) => {
+                if (!r || !r.id) return true;
+                const id = String(r.id);
+                return /^rec_0[1-9]$/.test(id) || id === 'rec_10' || id === 'rec_1787717291228_916';
+              };
+              const validCloud = json.data.attendance.filter((r: any) => !isSim(r));
+              const mergedMap = new Map<string, AttendanceRecord>();
+              validCloud.forEach((r: AttendanceRecord) => mergedMap.set(r.id, r));
+              localAttendance.filter(r => !isSim(r)).forEach(r => {
+                if (!mergedMap.has(r.id)) mergedMap.set(r.id, r);
+              });
+              const merged = Array.from(mergedMap.values()).sort((a, b) =>
+                `${b.tarikh} ${b.masa}`.localeCompare(`${a.tarikh} ${a.masa}`)
+              );
+              localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(merged));
+            }
+
+            // Clear pending offline queue after confirmed JSON sync
+            this.clearOfflineQueue();
+
+            // Users & Passwords (sync cloud user records)
+            if (Array.isArray(json.data.users) && json.data.users.length > 0) {
+              localStorage.setItem(KEYS.USERS, JSON.stringify(json.data.users));
+            }
+
+            // Classes
+            if (Array.isArray(json.data.classes) && json.data.classes.length > 0) {
+              localStorage.setItem(KEYS.CLASSES, JSON.stringify(json.data.classes));
+            }
+
+            // Only accept cloud subjects & timetable if version matches Sesi 2027 schema
+            if (json.data.timetableVersion === TIMETABLE_SCHEMA_VERSION) {
+              if (Array.isArray(json.data.subjects) && json.data.subjects.length > 0) {
+                localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(json.data.subjects));
+              }
+              if (Array.isArray(json.data.timetable) && json.data.timetable.length > 0) {
+                localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(json.data.timetable));
+              }
+            } else {
+              localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(INITIAL_SUBJECTS));
+              localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(INITIAL_TIMETABLE));
+            }
+
+            // Students
+            if (Array.isArray(json.data.students) && json.data.students.length > 0) {
+              localStorage.setItem(KEYS.STUDENTS, JSON.stringify(json.data.students));
+            }
+
+            // Settings
+            if (json.data.settings) {
+              localStorage.setItem(KEYS.SETTINGS, JSON.stringify(json.data.settings));
+            }
+
+            // Custom Logo
+            if (json.data.customLogo) {
+              localStorage.setItem(KEYS.CUSTOM_LOGO, json.data.customLogo);
+            }
+
+            return { success: true, cloudSyncedCount: json.data.attendance?.length || 0 };
+          }
+        }
+        return { success: false, cloudSyncedCount: 0 };
+      } catch {
+        return { success: false, cloudSyncedCount: 0 };
+      } finally {
+        activeSyncPromise = null;
+      }
+    })();
+
+    return activeSyncPromise;
   },
 
   async activateSystemFully(): Promise<{ success: boolean; message: string }> {
@@ -753,6 +825,7 @@ export const StorageService = {
   },
 
   saveSettings(settings: SystemSettings) {
+    localMutationRevision++;
     localStorage.setItem(KEYS.SETTINGS, JSON.stringify(settings));
     if (typeof window !== 'undefined') {
       fetch('/api/settings', {
@@ -841,6 +914,7 @@ export const StorageService = {
   },
 
   saveStudents(students: Student[]) {
+    localMutationRevision++;
     localStorage.setItem(KEYS.STUDENTS, JSON.stringify(students));
   },
 

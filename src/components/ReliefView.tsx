@@ -9,6 +9,8 @@ import {
   X,
   FileText
 } from 'lucide-react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { User, TimetableSlot, ClassItem } from '../types';
 import { SchoolLogo } from './SchoolLogo';
 
@@ -24,15 +26,38 @@ const isGuruBesar = (user: User): boolean => {
   return user.role === 'admin' || upperName.includes('MOHD ZAHARI') || upperName.includes('ZAHARI BIN TIBIN');
 };
 
+const WEEKDAYS: Array<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'> = [
+  'Isnin',
+  'Selasa',
+  'Rabu',
+  'Khamis',
+  'Jumaat'
+];
+
 export const ReliefView: React.FC<ReliefViewProps> = ({
   timetable,
   users,
+  classes,
   onShowToast
 }) => {
   const [selectedDay, setSelectedDay] = useState<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'>('Isnin');
   const [absentTeachers, setAbsentTeachers] = useState<Record<string, boolean>>({});
-  const [reliefAssignments, setReliefAssignments] = useState<Record<string, string>>({});
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
+  const [cachedLogoDataUrl, setCachedLogoDataUrl] = useState<string | null>(null);
+  const [generatedPdf, setGeneratedPdf] = useState<{ url: string; filename: string } | null>(null);
+
+  const getClassTahap = (kelasName: string): 1 | 2 => {
+    const normalized = (kelasName || '').trim().toUpperCase();
+    const matchedClass = classes.find(c => (c.nama || '').trim().toUpperCase() === normalized);
+    if (matchedClass && typeof matchedClass.darjah === 'number') {
+      return matchedClass.darjah >= 4 ? 2 : 1;
+    }
+    if (normalized.startsWith('4') || normalized.startsWith('5') || normalized.startsWith('6')) {
+      return 2;
+    }
+    return 1;
+  };
 
   const daySlots = useMemo(() => {
     return timetable.filter(t => t.hari === selectedDay);
@@ -65,30 +90,30 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     }));
   };
 
-  function availableTeachersKey(usrList: User[], absentMap: Record<string, boolean>) {
-    return usrList
-      .filter(u => !isGuruBesar(u))
-      .map(u => `${u.nama}:${Boolean(absentMap[u.nama])}`)
-      .join(',');
-  }
-
-  const reliefTeachersFingerprint = availableTeachersKey(users, absentTeachers);
-
-  // 100% AUTOMATIC BALANCED RELIEF ASSIGNMENT (STRICTLY EXCLUDING GURU BESAR: MOHD ZAHARI BIN TIBIN)
-  useEffect(() => {
-    if (slotsNeedingRelief.length === 0) {
-      setReliefAssignments({});
-      return;
-    }
-
-    const newAssignments: Record<string, string> = {};
+  // 100% AUTOMATIC BALANCED i-RELIEF ASSIGNMENT ACROSS ALL 179 WEEKLY SLOTS
+  // GURU BESAR (MOHD ZAHARI BIN TIBIN): HANYA 1 SLOT TAHAP 1 (THN 1-3) + 1 SLOT TAHAP 2 (THN 4-6) = 2 SLOT DARIPADA 179 SLOT
+  const weeklyReliefPlan = useMemo(() => {
+    const assignmentsByDayKey: Record<string, string> = {};
+    const gbTeacherNames = new Set(users.filter(isGuruBesar).map(u => u.nama));
     const availableTeachers = users
-      .filter(u => !isGuruBesar(u) && !absentTeachers[u.nama])
+      .filter(u => !absentTeachers[u.nama])
       .map(u => u.nama);
+    const regularTeachers = availableTeachers.filter(t => !gbTeacherNames.has(t));
+
+    // Count total unique sessions (179 slots across Isnin-Jumaat)
+    const uniqueSessionTracker = new Set<string>();
+    timetable.forEach(s => {
+      uniqueSessionTracker.add(`${s.hari}_${s.kelas}_${s.masa || s.slotId}`);
+    });
+    const totalWeeklySessions = uniqueSessionTracker.size;
 
     if (availableTeachers.length === 0) {
-      setReliefAssignments({});
-      return;
+      return {
+        assignmentsByDayKey,
+        gbTahap1Count: 0,
+        gbTahap2Count: 0,
+        totalWeeklySessions
+      };
     }
 
     const reliefWorkloadCount: Record<string, number> = {};
@@ -96,63 +121,210 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       reliefWorkloadCount[t] = 0;
     });
 
-    slotsNeedingRelief.forEach(slot => {
-      const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
+    let gbTahap1Count = 0;
+    let gbTahap2Count = 0;
 
-      const busyTeachersThisSlot = new Set(
-        daySlots
-          .filter(s => (s.masa === slot.masa || s.slotId === slot.slotId) && s.kelas !== slot.kelas)
-          .map(s => s.guru)
-      );
+    const isEligibleByGbCap = (tName: string, tahap: 1 | 2) => {
+      if (!gbTeacherNames.has(tName)) return true;
+      return tahap === 1 ? gbTahap1Count < 1 : gbTahap2Count < 1;
+    };
 
-      Object.entries(newAssignments).forEach(([k, rName]) => {
-        if (k.includes(slot.masa || slot.slotId)) {
-          busyTeachersThisSlot.add(rName);
+    WEEKDAYS.forEach(hari => {
+      const slotsForHari = timetable.filter(t => t.hari === hari);
+      if (slotsForHari.length === 0) return;
+
+      // Group raw TimetableSlot rows into deduplicated sessions for this day, preserving all slotIds (e.g. ['S2','S3'])
+      const sessionMap = new Map<string, { slot: TimetableSlot; slotIds: Set<string> }>();
+      slotsForHari.forEach(slot => {
+        const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
+        const existing = sessionMap.get(uniqueKey);
+        if (existing) {
+          existing.slotIds.add(slot.slotId);
+        } else {
+          sessionMap.set(uniqueKey, { slot, slotIds: new Set([slot.slotId]) });
         }
       });
 
-      const freeTeachers = availableTeachers.filter(tName => !busyTeachersThisSlot.has(tName));
+      const assignedSessionsThisDay: Array<{ teacher: string; slotIds: Set<string> }> = [];
 
-      if (freeTeachers.length > 0) {
-        freeTeachers.sort((a, b) => (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0));
-        const bestCandidate = freeTeachers[0];
-        newAssignments[uniqueKey] = bestCandidate;
-        reliefWorkloadCount[bestCandidate] = (reliefWorkloadCount[bestCandidate] || 0) + 1;
-      } else {
-        const sortedAll = [...availableTeachers].sort(
-          (a, b) => (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0)
+      sessionMap.forEach(({ slot, slotIds }, uniqueKey) => {
+        const isTeacherAbsent = Boolean(slot.guru && absentTeachers[slot.guru]);
+        const isTeacherEmpty = !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
+        if (!isTeacherAbsent && !isTeacherEmpty) return;
+
+        const tahap = getClassTahap(slot.kelas);
+        const busyTeachersThisSlot = new Set<string>();
+
+        // Teachers scheduled in another class during overlapping period(s)
+        slotsForHari.forEach(other => {
+          if (other.kelas !== slot.kelas && other.guru && (slotIds.has(other.slotId) || other.masa === slot.masa)) {
+            busyTeachersThisSlot.add(other.guru);
+          }
+        });
+
+        // Teachers already assigned another i-Relief slot at overlapping period(s) on this day
+        assignedSessionsThisDay.forEach(assigned => {
+          for (const sid of slotIds) {
+            if (assigned.slotIds.has(sid)) {
+              busyTeachersThisSlot.add(assigned.teacher);
+              break;
+            }
+          }
+        });
+
+        const freeTeachers = availableTeachers.filter(
+          tName => !busyTeachersThisSlot.has(tName) && isEligibleByGbCap(tName, tahap)
         );
-        const fallback = sortedAll[0];
-        newAssignments[uniqueKey] = fallback;
-        reliefWorkloadCount[fallback] = (reliefWorkloadCount[fallback] || 0) + 1;
-      }
+
+        let chosenTeacher = '';
+        if (freeTeachers.length > 0) {
+          freeTeachers.sort((a, b) => (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0));
+          chosenTeacher = freeTeachers[0];
+        } else {
+          const fallbackPool = regularTeachers.length > 0 ? regularTeachers : availableTeachers;
+          const sortedFallback = [...fallbackPool].sort(
+            (a, b) => (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0)
+          );
+          chosenTeacher = sortedFallback[0];
+        }
+
+        if (chosenTeacher) {
+          assignmentsByDayKey[`${hari}_${uniqueKey}`] = chosenTeacher;
+          assignedSessionsThisDay.push({ teacher: chosenTeacher, slotIds });
+          reliefWorkloadCount[chosenTeacher] = (reliefWorkloadCount[chosenTeacher] || 0) + 1;
+          if (gbTeacherNames.has(chosenTeacher)) {
+            if (tahap === 1) gbTahap1Count += 1;
+            else gbTahap2Count += 1;
+          }
+        }
+      });
     });
 
-    setReliefAssignments(newAssignments);
-  }, [slotsNeedingRelief, reliefTeachersFingerprint, daySlots, users, absentTeachers]);
+    return {
+      assignmentsByDayKey,
+      gbTahap1Count,
+      gbTahap2Count,
+      totalWeeklySessions
+    };
+  }, [timetable, users, classes, absentTeachers]);
+
+  const reliefAssignments = useMemo(() => {
+    const dayAssignments: Record<string, string> = {};
+    const prefix = `${selectedDay}_`;
+    Object.keys(weeklyReliefPlan.assignmentsByDayKey).forEach(fullKey => {
+      if (fullKey.startsWith(prefix)) {
+        dayAssignments[fullKey.slice(prefix.length)] = weeklyReliefPlan.assignmentsByDayKey[fullKey];
+      }
+    });
+    return dayAssignments;
+  }, [weeklyReliefPlan, selectedDay]);
+
+  const gbWeeklyTotal = weeklyReliefPlan.gbTahap1Count + weeklyReliefPlan.gbTahap2Count;
 
   const handlePrintRelief = () => {
     setIsPrintModalOpen(true);
-    onShowToast('Paparan Cetak / Simpan PDF Jadual Kelas Ganti dibuka.', 'info');
-    setTimeout(() => {
-      try {
-        window.print();
-      } catch {
-        // Modal tetap terbuka dengan butang Cetak & Muat Turun HTML jika iframe menyekat dialog cetak automatik
-      }
-    }, 280);
+    onShowToast('Pratonton Cetak & Muat Turun PDF dibuka.', 'info');
   };
 
-  const handleDownloadPrintableHtml = () => {
+  const getLogoDataUrl = async (): Promise<string | null> => {
+    try {
+      const logoEl = document.getElementById('relief-print-logo');
+      if (!logoEl) return null;
+
+      if (logoEl.tagName.toLowerCase() === 'img') {
+        const imgEl = logoEl as HTMLImageElement;
+        if (!imgEl.complete || imgEl.naturalWidth === 0) return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 185;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/png');
+      }
+
+      const svgClone = logoEl.cloneNode(true) as SVGElement;
+      svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svgClone.setAttribute('width', '200');
+      svgClone.setAttribute('height', '232');
+      const serializer = new XMLSerializer();
+      const svgString = serializer.serializeToString(svgClone);
+      const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      return await new Promise((resolve) => {
+        let settled = false;
+        const finish = (val: string | null) => {
+          if (settled) return;
+          settled = true;
+          URL.revokeObjectURL(url);
+          resolve(val);
+        };
+        const timer = setTimeout(() => finish(null), 700);
+        const img = new Image();
+        img.onload = () => {
+          clearTimeout(timer);
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 200;
+            canvas.height = 232;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, 200, 232);
+              finish(canvas.toDataURL('image/png'));
+            } else {
+              finish(null);
+            }
+          } catch {
+            finish(null);
+          }
+        };
+        img.onerror = () => {
+          clearTimeout(timer);
+          finish(null);
+        };
+        img.src = url;
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    if (!isPrintModalOpen) {
+      setGeneratedPdf(prev => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return null;
+      });
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      getLogoDataUrl().then(dataUrl => {
+        if (!cancelled && dataUrl) {
+          setCachedLogoDataUrl(dataUrl);
+        }
+      });
+    }, 60);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isPrintModalOpen]);
+
+  const buildPrintableHtml = (): string => {
     const todayFormatted = new Date().toLocaleDateString('ms-MY', {
       day: 'numeric',
       month: 'long',
       year: 'numeric'
     });
 
+    const logoNode = document.getElementById('relief-print-logo');
+    const logoMarkup = logoNode ? logoNode.outerHTML : '';
+
     const rowsHtml =
       slotsNeedingRelief.length === 0
-        ? `<tr><td colspan="7" style="text-align:center;padding:24px;color:#475569;font-style:italic;">Tiada kelas ganti diperlukan pada hari ${selectedDay}.</td></tr>`
+        ? `<tr><td colspan="7" style="text-align:center;padding:24px;color:#475569;font-style:italic;">Tiada slot I-RELIEF diperlukan pada hari ${selectedDay}.</td></tr>`
         : slotsNeedingRelief
             .map((slot, idx) => {
               const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
@@ -161,7 +333,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
               return `
                 <tr>
-                  <td style="text-align:center;">${idx + 1}</td>
+                  <td style="text-align:center;font-weight:700;">${idx + 1}</td>
                   <td style="font-family:monospace;font-weight:700;">${slot.masa || slot.slotId}</td>
                   <td style="font-weight:800;">${slot.kelas}</td>
                   <td>${slot.subjek}</td>
@@ -173,41 +345,50 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             })
             .join('');
 
-    const htmlDoc = `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html lang="ms">
 <head>
   <meta charset="UTF-8" />
-  <title>Jadual Kelas Ganti (Relief) - ${selectedDay} - SK Kepawa 2026</title>
+  <title>Jadual I-RELIEF - ${selectedDay} - SK Kepawa 2027</title>
   <style>
-    body { font-family: Arial, Helvetica, sans-serif; margin: 28px; color: #0f172a; }
-    .toolbar { margin-bottom: 18px; display: flex; gap: 10px; }
-    .btn { padding: 10px 18px; background: #6e0c1f; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 8px; font-weight: 800; cursor: pointer; }
-    .header { text-align: center; border-bottom: 3px solid #6e0c1f; padding-bottom: 12px; margin-bottom: 16px; }
-    .header h1 { margin: 0; font-size: 18px; color: #4f0917; text-transform: uppercase; }
-    .header p { margin: 4px 0 0; font-size: 12px; color: #334155; }
-    .meta { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 14px; background: #fffbeb; padding: 10px 14px; border: 1px solid #f59e0b; border-radius: 6px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
-    th { background: #4f0917; color: #fef08a; text-transform: uppercase; font-size: 11px; }
-    .note { margin-top: 12px; font-size: 11px; color: #475569; }
-    .signatures { display: flex; justify-content: space-between; margin-top: 44px; font-size: 12px; }
-    .sig-box { width: 42%; border-top: 1px solid #334155; padding-top: 8px; }
-    @media print { .toolbar { display: none !important; } body { margin: 12mm; } }
+    @page { size: A4 portrait; margin: 14mm; }
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #0f172a; background: #ffffff; }
+    .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #6e0c1f; padding-bottom: 12px; margin-bottom: 14px; gap: 14px; }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .logo-wrap { width: 56px; height: 64px; flex-shrink: 0; }
+    .logo-wrap svg, .logo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+    .header h1 { margin: 0; font-size: 16px; color: #4f0917; text-transform: uppercase; }
+    .header p { margin: 3px 0 0; font-size: 11px; color: #334155; }
+    .header-right { text-align: right; font-size: 11px; flex-shrink: 0; }
+    .meta { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 14px; background: #fffbeb; padding: 9px 12px; border: 1px solid #f59e0b; border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { border: 1px solid #94a3b8; padding: 7px 8px; text-align: left; }
+    th { background: #4f0917; color: #fef08a; text-transform: uppercase; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr:nth-child(even) td { background: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .note { margin-top: 12px; font-size: 10.5px; color: #334155; background: #fffbeb; border: 1px solid #fcd34d; padding: 8px 10px; border-radius: 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .signatures { display: flex; justify-content: space-between; margin-top: 38px; font-size: 11px; }
+    .sig-box { width: 42%; border-top: 1px solid #334155; padding-top: 6px; }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <button class="btn" onclick="window.print()">Cetak / Simpan PDF</button>
-  </div>
   <div class="header">
-    <h1>SEKOLAH KEBANGSAAN KEPAWA, BEAUFORT</h1>
-    <p>KOD SEKOLAH: XBA6019 &bull; PETI SURAT 367, 89808 BEAUFORT, SABAH</p>
-    <p style="font-weight:800;color:#6e0c1f;margin-top:6px;">JADUAL RASMI KELAS GANTI (RELIEF) AUTOMATIK &mdash; G-TEPAT 2026</p>
+    <div class="header-left">
+      <div class="logo-wrap">${logoMarkup}</div>
+      <div>
+        <h1>SEKOLAH KEBANGSAAN KEPAWA, BEAUFORT</h1>
+        <p>Kod Sekolah: XBA6019 &bull; Peti Surat 367, 89808 Beaufort, Sabah</p>
+        <p style="font-weight:800;color:#6e0c1f;margin-top:4px;">JADUAL RASMI I-RELIEF AUTOMATIK &mdash; G-TEPAT 2027</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div style="font-weight:800;color:#4f0917;">HARI: ${selectedDay.toUpperCase()}</div>
+      <div>Tarikh: ${todayFormatted}</div>
+    </div>
   </div>
   <div class="meta">
     <div><strong>Hari Persekolahan:</strong> ${selectedDay}</div>
     <div><strong>Tarikh Cetakan:</strong> ${todayFormatted}</div>
-    <div><strong>Jumlah Slot Ganti:</strong> ${slotsNeedingRelief.length}</div>
+    <div><strong>Jumlah Slot I-RELIEF:</strong> ${slotsNeedingRelief.length}</div>
   </div>
   <table>
     <thead>
@@ -218,12 +399,12 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
         <th>Subjek</th>
         <th>Guru Asal</th>
         <th>Sebab Kosong</th>
-        <th>Guru Ganti (Auto-Relief)</th>
+        <th>Guru I-RELIEF</th>
       </tr>
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
-  <p class="note"><strong>Catatan Pentadbiran:</strong> Nama Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dikecualikan secara automatik daripada senarai tugasan guru ganti (relief).</p>
+  <div class="note"><strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada ${weeklyReliefPlan.totalWeeklySessions || 179} slot</strong>.</div>
   <div class="signatures">
     <div class="sig-box">
       Disediakan oleh:<br/><br/><br/>
@@ -238,29 +419,254 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   </div>
 </body>
 </html>`;
+  };
 
-    const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `CETAK_JADUAL_KELAS_GANTI_${selectedDay.toUpperCase()}_SK_KEPAWA_2026.html`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    onShowToast('Fail cetakan rasmi (.HTML) berjaya dimuat turun! Buka fail untuk cetak atau simpan PDF.', 'success');
+  const handleExecutePrint = () => {
+    try {
+      const htmlDoc = buildPrintableHtml();
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(iframe);
+
+      const frameDoc = iframe.contentWindow?.document || iframe.contentDocument;
+      if (frameDoc && iframe.contentWindow) {
+        frameDoc.open();
+        frameDoc.write(htmlDoc);
+        frameDoc.close();
+        setTimeout(() => {
+          try {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+            onShowToast('Dialog cetakan dokumen rasmi dibuka.', 'success');
+          } catch {
+            window.print();
+          } finally {
+            setTimeout(() => {
+              if (document.body.contains(iframe)) {
+                document.body.removeChild(iframe);
+              }
+            }, 1500);
+          }
+        }, 200);
+      } else {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+        window.print();
+      }
+    } catch {
+      try {
+        window.print();
+      } catch {
+        onShowToast('Pelayar menyekat dialog cetak terus. Sila klik "Muat Turun PDF" untuk menyimpan dokumen.', 'warning');
+      }
+    }
+  };
+
+  const handleDownloadPdf = () => {
+    setIsGeneratingPdf(true);
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const todayFormatted = new Date().toLocaleDateString('ms-MY', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+
+      let logoDataUrl = cachedLogoDataUrl;
+      if (!logoDataUrl) {
+        const logoEl = document.getElementById('relief-print-logo');
+        if (logoEl && logoEl.tagName.toLowerCase() === 'img') {
+          const imgEl = logoEl as HTMLImageElement;
+          if (imgEl.complete && imgEl.naturalWidth > 0) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 160;
+            canvas.height = 185;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+              logoDataUrl = canvas.toDataURL('image/png');
+            }
+          }
+        }
+      }
+
+      if (logoDataUrl) {
+        doc.addImage(logoDataUrl, 'PNG', 14, 12, 16, 18.5);
+      }
+
+      const textStartX = logoDataUrl ? 34 : 14;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(79, 9, 23);
+      doc.text('SEKOLAH KEBANGSAAN KEPAWA, BEAUFORT', textStartX, 17);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text('Kod Sekolah: XBA6019  |  Peti Surat 367, 89808 Beaufort, Sabah', textStartX, 22);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(143, 16, 40);
+      doc.text('JADUAL RASMI I-RELIEF AUTOMATIK - G-TEPAT 2027', textStartX, 28);
+
+      // Right side metadata
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(79, 9, 23);
+      doc.text(`HARI: ${selectedDay.toUpperCase()}`, pageWidth - 14, 17, { align: 'right' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Tarikh: ${todayFormatted}`, pageWidth - 14, 22, { align: 'right' });
+      doc.text(`Jumlah Slot: ${slotsNeedingRelief.length}`, pageWidth - 14, 27, { align: 'right' });
+
+      // Maroon divider line
+      doc.setDrawColor(110, 12, 31);
+      doc.setLineWidth(0.8);
+      doc.line(14, 33, pageWidth - 14, 33);
+
+      const tableBody =
+        slotsNeedingRelief.length === 0
+          ? [['-', '-', '-', 'Tiada slot I-RELIEF diperlukan pada hari ini.', '-', '-', '-']]
+          : slotsNeedingRelief.map((slot, idx) => {
+              const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
+              const isPerhimpunan =
+                !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
+              const assignedRelief = reliefAssignments[uniqueKey] || '(Automatik)';
+              return [
+                String(idx + 1),
+                slot.masa || slot.slotId,
+                slot.kelas,
+                slot.subjek,
+                slot.guru || '(Slot Perhimpunan)',
+                isPerhimpunan ? 'Slot Perhimpunan' : 'Guru Tidak Hadir',
+                assignedRelief
+              ];
+            });
+
+      autoTable(doc, {
+        startY: 38,
+        head: [['Bil', 'Masa / Slot', 'Kelas', 'Subjek', 'Guru Asal', 'Sebab Kosong', 'Guru I-RELIEF']],
+        body: tableBody,
+        theme: 'grid',
+        margin: { left: 14, right: 14 },
+        styles: {
+          fontSize: 8.2,
+          cellPadding: 2.6,
+          textColor: [15, 23, 42],
+          lineColor: [148, 163, 184],
+          lineWidth: 0.2
+        },
+        headStyles: {
+          fillColor: [79, 9, 23],
+          textColor: [254, 240, 138],
+          fontStyle: 'bold',
+          fontSize: 8
+        },
+        alternateRowStyles: {
+          fillColor: [248, 250, 252]
+        },
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 9, fontStyle: 'bold' },
+          1: { cellWidth: 23, fontStyle: 'bold' },
+          2: { cellWidth: 20, fontStyle: 'bold' },
+          3: { cellWidth: 26 },
+          4: { cellWidth: 36 },
+          5: { cellWidth: 27 },
+          6: { cellWidth: 41, fontStyle: 'bold', textColor: [79, 9, 23] }
+        }
+      });
+
+      const finalY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 120;
+
+      // Official Note Box
+      const noteY = finalY + 6;
+      doc.setFillColor(255, 251, 235);
+      doc.setDrawColor(245, 158, 11);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(14, noteY, pageWidth - 28, 10, 1.5, 1.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(79, 9, 23);
+      doc.text(
+        `Catatan Rasmi: Guru Besar (MOHD ZAHARI BIN TIBIN) dihadkan kepada 1 slot Tahap 1 & 1 slot Tahap 2 (2/${weeklyReliefPlan.totalWeeklySessions || 179} slot sahaja).`,
+        17,
+        noteY + 6.2
+      );
+
+      // Signatures
+      const sigY = Math.min(noteY + 28, 265);
+      doc.setDrawColor(100, 116, 139);
+      doc.setLineWidth(0.3);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+
+      doc.text('Disediakan oleh:', 14, sigY - 14);
+      doc.line(14, sigY, 82, sigY);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text('PENYELARAS G-TEPAT / JADUAL WAKTU', 14, sigY + 4.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(71, 85, 105);
+      doc.text('SK Kepawa, Beaufort', 14, sigY + 9);
+
+      const rightSigX = 115;
+      doc.text('Disahkan oleh:', rightSigX, sigY - 14);
+      doc.line(rightSigX, sigY, pageWidth - 14, sigY);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text('MOHD ZAHARI BIN TIBIN', rightSigX, sigY + 4.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(71, 85, 105);
+      doc.text('Guru Besar, SK Kepawa, Beaufort', rightSigX, sigY + 9);
+
+      const filename = `JADUAL_I-RELIEF_${selectedDay.toUpperCase()}_SK_KEPAWA_2027.pdf`;
+      const pdfBlob = doc.output('blob');
+      const blobUrl = URL.createObjectURL(pdfBlob);
+
+      setGeneratedPdf(prev => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { url: blobUrl, filename };
+      });
+
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      onShowToast(`Fail PDF Jadual I-RELIEF (${selectedDay}) berjaya dijana & dimuat turun!`, 'success');
+    } catch (err) {
+      console.error('PDF generation failed:', err);
+      onShowToast('Gagal menjana PDF secara automatik. Sila gunakan butang Cetak Sekarang.', 'error');
+    } finally {
+      setIsGeneratingPdf(false);
+    }
   };
 
   const handleDownloadTxt = () => {
     let content = `========================================\n`;
-    content += `JADUAL KELAS GANTI (RELIEF) AUTOMATIK - SK KEPAWA 2026\n`;
+    content += `JADUAL I-RELIEF AUTOMATIK - SK KEPAWA 2027\n`;
     content += `Hari: ${selectedDay}\n`;
     content += `Tarikh Cetakan: ${new Date().toLocaleDateString('ms-MY')}\n`;
-    content += `Pengecualian: MOHD ZAHARI BIN TIBIN (Guru Besar)\n`;
+    content += `Had Slot Guru Besar: MOHD ZAHARI BIN TIBIN (1 Slot Tahap 1 + 1 Slot Tahap 2 = 2/${weeklyReliefPlan.totalWeeklySessions || 179} Slot Sahaja)\n`;
     content += `========================================\n\n`;
 
     if (slotsNeedingRelief.length === 0) {
-      content += `Tiada kelas ganti diperlukan pada hari ini.\n`;
+      content += `Tiada slot I-RELIEF diperlukan pada hari ini.\n`;
     } else {
       slotsNeedingRelief.forEach((slot, idx) => {
         const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
@@ -271,7 +677,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
         content += `   Subjek: ${slot.subjek}\n`;
         content += `   Guru Asal: ${slot.guru || 'Slot Perhimpunan'}\n`;
         content += `   Sebab: ${isPerhimpunan ? 'Perhimpunan Rasmi' : 'Guru Tidak Hadir'}\n`;
-        content += `   GURU GANTI (AUTO-RELIEF): ${reliefTeacher}\n`;
+        content += `   GURU I-RELIEF (AUTOMATIK): ${reliefTeacher}\n`;
         content += `----------------------------------------\n`;
       });
     }
@@ -280,12 +686,12 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `JADUAL_KELAS_GANTI_OTOMATIK_${selectedDay.toUpperCase()}_SK_KEPAWA_2026.txt`;
+    link.download = `JADUAL_I-RELIEF_AUTOMATIK_${selectedDay.toUpperCase()}_SK_KEPAWA_2027.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    onShowToast('Jadual kelas ganti automatik berjaya dimuat turun!', 'success');
+    onShowToast('Jadual I-RELIEF automatik berjaya dimuat turun!', 'success');
   };
 
   const formattedDate = new Date().toLocaleDateString('ms-MY', {
@@ -303,10 +709,10 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             <span className="px-3 py-1 rounded-full bg-[#1a0307] border border-amber-500/45 text-[11px] font-black tracking-wide uppercase text-amber-300">
               MODUL PENTADBIRAN RASMI
             </span>
-            <span className="text-xs text-amber-100/80 font-semibold">SK Kepawa Beaufort 2026 &bull; Kod XBA6019</span>
+            <span className="text-xs text-amber-100/80 font-semibold">SK Kepawa Beaufort 2027 &bull; Kod XBA6019</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black tracking-tight mt-2 text-white">
-            Panel Kelas Ganti (Relief) Automatik &amp; Seimbang
+            Panel I-RELIEF Automatik &amp; Seimbang
           </h1>
         </div>
 
@@ -315,7 +721,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             type="button"
             onClick={handleDownloadTxt}
             className="px-4 py-2.5 bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/50 font-black text-xs rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
-            title="Muat turun fail teks jadual kelas ganti untuk rekod dan tangkap layar"
+            title="Muat turun fail teks jadual I-RELIEF untuk rekod dan tangkap layar"
           >
             <Download className="w-4 h-4 text-amber-400" />
             <span>Muat Turun (TXT)</span>
@@ -325,7 +731,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             type="button"
             onClick={handlePrintRelief}
             className="px-4 py-2.5 bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] border border-amber-200 font-black text-xs rounded-xl shadow-lg shadow-amber-500/25 transition flex items-center gap-2 cursor-pointer active:scale-95"
-            title="Buka paparan cetak formal & simpan PDF jadual kelas ganti"
+            title="Buka paparan cetak formal & simpan PDF jadual I-RELIEF"
           >
             <Printer className="w-4 h-4 text-[#240509]" />
             <span>Cetak / PDF</span>
@@ -388,7 +794,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 onClick={() => toggleTeacherAbsent(u.nama)}
                 title={
                   isGB
-                    ? 'Guru Besar dikecualikan daripada menjadi Guru Ganti. Klik hanya jika kelas beliau memerlukan guru ganti.'
+                    ? `Guru Besar (MOHD ZAHARI BIN TIBIN) dihadkan kepada 1 slot Tahap 1 (Tahun 1-3) dan 1 slot Tahap 2 (Tahun 4-6), iaitu 2 slot sahaja daripada ${weeklyReliefPlan.totalWeeklySessions || 179} slot. Klik untuk menukar status kehadiran.`
                     : 'Klik untuk menukar status kehadiran guru'
                 }
                 className={`p-3 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-2 ${
@@ -409,7 +815,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                     <div className="truncate text-xs font-bold">{u.nama}</div>
                     {isGB && (
                       <div className="text-[9px] font-black text-amber-300 uppercase tracking-wide">
-                        Guru Besar &bull; Kecuali Relief
+                        GB &bull; 1 T1 &amp; 1 T2 ({gbWeeklyTotal}/2 drpd {weeklyReliefPlan.totalWeeklySessions || 179})
                       </div>
                     )}
                   </div>
@@ -423,7 +829,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                       : 'bg-[#3a0a12] text-amber-200 border border-amber-500/30'
                   }`}
                 >
-                  {isAbsent ? 'TIDAK HADIR' : isGB ? 'GB (KECUALI)' : 'HADIR'}
+                  {isAbsent ? 'TIDAK HADIR' : isGB ? `GB (${gbWeeklyTotal}/2)` : 'HADIR'}
                 </span>
               </div>
             );
@@ -444,10 +850,10 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-black text-amber-300 uppercase tracking-tight">
-                Jadual Kelas Ganti Automatik ({selectedDay})
+                Jadual I-RELIEF Automatik ({selectedDay})
               </h3>
               <p className="text-[11px] text-amber-100/80">
-                {slotsNeedingRelief.length} kelas / slot perhimpunan telah ditetapkan guru ganti secara automatik &amp; seimbang
+                {slotsNeedingRelief.length} kelas / slot perhimpunan telah ditetapkan guru I-RELIEF secara automatik &amp; seimbang
               </p>
             </div>
           </div>
@@ -455,7 +861,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
           <div className="no-print flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 bg-emerald-700/80 text-white border border-emerald-400/50 text-xs font-black rounded-full flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-200" />
-              <span>Auto-Relief Aktif (100%)</span>
+              <span>I-RELIEF Aktif (100%)</span>
             </span>
             <button
               type="button"
@@ -481,9 +887,9 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             <div className="w-16 h-16 rounded-3xl bg-[#380811] border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h4 className="text-sm font-black text-white uppercase">Tiada Kelas Memerlukan Guru Ganti</h4>
+            <h4 className="text-sm font-black text-white uppercase">Tiada Kelas Memerlukan I-RELIEF</h4>
             <p className="text-xs text-amber-100/75 max-w-md mx-auto">
-              Semua guru hadir mengajar. Tandakan mana-mana guru sebagai &ldquo;TIDAK HADIR&rdquo; di atas jika perlu menjana jadual kelas ganti automatik.
+              Semua guru hadir mengajar. Tandakan mana-mana guru sebagai &ldquo;TIDAK HADIR&rdquo; di atas jika perlu menjana jadual I-RELIEF automatik.
             </p>
           </div>
         ) : (
@@ -496,7 +902,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                   <th className="p-3.5">Subjek</th>
                   <th className="p-3.5">Guru Asal</th>
                   <th className="p-3.5">Sebab Kosong</th>
-                  <th className="p-3.5 pr-5">Guru Ganti (Auto-Relief Seimbang)</th>
+                  <th className="p-3.5 pr-5">Guru I-RELIEF (Automatik Seimbang)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-amber-500/20 font-medium">
@@ -504,7 +910,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                   const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
                   const isPerhimpunan =
                     !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
-                  const assignedRelief = reliefAssignments[uniqueKey] || 'Tiada Guru Ganti Tersedia';
+                  const assignedRelief = reliefAssignments[uniqueKey] || 'Tiada Guru I-RELIEF Tersedia';
 
                   return (
                     <tr key={uniqueKey} className="hover:bg-[#32070f] transition text-white">
@@ -540,7 +946,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
         )}
       </div>
 
-      {/* Modal Pratonton Cetak & Simpan PDF Rasmi Kelas Ganti */}
+      {/* Modal Pratonton Cetak & Simpan PDF Rasmi I-RELIEF */}
       {isPrintModalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex justify-center p-2 sm:p-4 md:p-6 animate-fade-in print:p-0 print:bg-white">
           <div className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full flex flex-col border border-amber-400/60 overflow-hidden my-auto print:border-none print:shadow-none print:rounded-none print:my-0">
@@ -552,10 +958,10 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-black text-amber-300">
-                    Pratonton Cetak &amp; Simpan PDF Kelas Ganti
+                    Pratonton Cetak &amp; Simpan PDF I-RELIEF
                   </h3>
                   <p className="text-[11px] text-amber-100/80">
-                    Klik &ldquo;Cetak / Simpan PDF&rdquo; dan pilih destinasi &ldquo;Save as PDF&rdquo;, atau muat turun fail cetak HTML.
+                    Klik &ldquo;Muat Turun PDF&rdquo; untuk simpan terus sebagai fail PDF atau &ldquo;Cetak Sekarang&rdquo; untuk mencetak.
                   </p>
                 </div>
               </div>
@@ -563,19 +969,20 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleDownloadPrintableHtml}
-                  className="px-3.5 py-2 rounded-xl bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  disabled={isGeneratingPdf}
+                  onClick={handleDownloadPdf}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white border border-emerald-300/70 text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-950/30 cursor-pointer active:scale-95 transition"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Muat Turun Cetak (.HTML)</span>
+                  <span>{isGeneratingPdf ? 'Menjana PDF...' : generatedPdf ? 'Muat Turun Semula PDF' : 'Muat Turun PDF'}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] text-xs font-black flex items-center gap-1.5 shadow-md cursor-pointer"
+                  onClick={handleExecutePrint}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] text-xs font-black flex items-center gap-1.5 shadow-md cursor-pointer active:scale-95 transition"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Cetak / Simpan PDF</span>
+                  <span>Cetak Sekarang</span>
                 </button>
                 <button
                   type="button"
@@ -588,13 +995,30 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               </div>
             </div>
 
+            {generatedPdf && (
+              <div className="no-print bg-emerald-50 border-b border-emerald-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
+                <div className="flex items-center gap-2 font-bold">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Fail PDF siap dijana: <span className="font-mono font-black">{generatedPdf.filename}</span></span>
+                </div>
+                <a
+                  href={generatedPdf.url}
+                  download={generatedPdf.filename}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] inline-flex items-center gap-1.5 shadow-xs transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Simpan Fail PDF</span>
+                </a>
+              </div>
+            )}
+
             {/* Printable A4 Sheet */}
             <div id="relief-formal-print-sheet" className="print-area p-6 sm:p-8 bg-white text-slate-900 space-y-5">
               {/* School Letterhead */}
               <div className="flex items-center justify-between border-b-4 border-[#6e0c1f] pb-4 gap-4">
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-16 shrink-0">
-                    <SchoolLogo className="w-full h-full object-contain" />
+                    <SchoolLogo id="relief-print-logo" className="w-full h-full object-contain" />
                   </div>
                   <div>
                     <h2 className="text-base sm:text-lg font-black uppercase text-[#4f0917] tracking-tight">
@@ -604,7 +1028,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                       Kod Sekolah: XBA6019 &bull; Peti Surat 367, 89808 Beaufort, Sabah
                     </p>
                     <p className="text-xs font-black text-[#8f1028] uppercase mt-1">
-                      JADUAL RASMI KELAS GANTI (RELIEF) AUTOMATIK &mdash; G-TEPAT 2026
+                      JADUAL RASMI I-RELIEF AUTOMATIK &mdash; G-TEPAT 2027
                     </p>
                   </div>
                 </div>
@@ -625,14 +1049,14 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                       <th className="border border-slate-400 p-2.5">Subjek</th>
                       <th className="border border-slate-400 p-2.5">Guru Asal</th>
                       <th className="border border-slate-400 p-2.5">Sebab Kosong</th>
-                      <th className="border border-slate-400 p-2.5">Guru Ganti (Relief)</th>
+                      <th className="border border-slate-400 p-2.5">Guru I-RELIEF</th>
                     </tr>
                   </thead>
                   <tbody>
                     {slotsNeedingRelief.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="border border-slate-400 p-6 text-center text-slate-500 italic">
-                          Tiada kelas ganti diperlukan pada hari {selectedDay}.
+                          Tiada slot I-RELIEF diperlukan pada hari {selectedDay}.
                         </td>
                       </tr>
                     ) : (
@@ -666,7 +1090,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               </div>
 
               <div className="text-[11px] bg-amber-50 border border-amber-300 rounded-xl p-3 text-slate-700">
-                <strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dikecualikan secara automatik daripada senarai penetapan guru ganti (relief).
+                <strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada {weeklyReliefPlan.totalWeeklySessions || 179} slot</strong>.
               </div>
 
               {/* Signature Footer */}

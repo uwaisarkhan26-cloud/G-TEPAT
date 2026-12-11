@@ -85,7 +85,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2">
           <span className="font-black text-amber-400 tracking-wider uppercase">SEKOLAH KEBANGSAAN KEPAWA</span>
           <span className="text-amber-500/50">&bull;</span>
-          <span className="font-semibold text-amber-100">Sesi Persekolahan 2026</span>
+          <span className="font-semibold text-amber-100">Sesi Persekolahan 2027</span>
         </div>
         <div className="flex items-center gap-2 font-medium">
           <span>

@@ -8,7 +8,8 @@ import {
   INITIAL_SUBJECTS, 
   INITIAL_TIMETABLE, 
   INITIAL_SETTINGS, 
-  INITIAL_STUDENTS 
+  INITIAL_STUDENTS,
+  TIMETABLE_SCHEMA_VERSION
 } from './src/data/initialData';
 
 const args = process.argv.slice(2);
@@ -29,6 +30,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 const DATA_FILE = path.join(process.cwd(), 'gtepat-cloud-db.json');
 
 interface CloudData {
+  timetableVersion?: string;
   attendance: any[];
   users: any[];
   classes: any[];
@@ -71,11 +73,13 @@ function loadCloudData(): CloudData {
     ? data.classes
     : INITIAL_CLASSES;
 
-  const subjects = (Array.isArray(data.subjects) && data.subjects.length > 0)
+  const needsTimetableMigration = data.timetableVersion !== TIMETABLE_SCHEMA_VERSION;
+
+  const subjects = (!needsTimetableMigration && Array.isArray(data.subjects) && data.subjects.length > 0)
     ? data.subjects
     : INITIAL_SUBJECTS;
 
-  const timetable = (Array.isArray(data.timetable) && data.timetable.length > 0)
+  const timetable = (!needsTimetableMigration && Array.isArray(data.timetable) && data.timetable.length > 0)
     ? data.timetable
     : INITIAL_TIMETABLE;
 
@@ -84,7 +88,12 @@ function loadCloudData(): CloudData {
     : INITIAL_STUDENTS;
 
   const settings = data.settings && typeof data.settings === 'object'
-    ? { ...INITIAL_SETTINGS, ...data.settings, sistem_aktif: true }
+    ? {
+        ...INITIAL_SETTINGS,
+        ...data.settings,
+        ...(needsTimetableMigration ? { tahun_sesi: '2027' } : {}),
+        sistem_aktif: true
+      }
     : INITIAL_SETTINGS;
 
   const attendance = (Array.isArray(data.attendance) ? data.attendance : []).filter(r => {
@@ -105,6 +114,7 @@ function loadCloudData(): CloudData {
   if (settings.pk_pentadbiran) settings.pk_pentadbiran = stripTeacherTitle(settings.pk_pentadbiran);
 
   return {
+    timetableVersion: TIMETABLE_SCHEMA_VERSION,
     attendance,
     users,
     classes: cleanedClasses,
@@ -139,7 +149,7 @@ saveCloudData(cloudCache);
 app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'ok', 
-    server: 'G-TEPAT SK KEPAWA CLOUD SERVER 2026',
+    server: 'G-TEPAT SK KEPAWA CLOUD SERVER 2027',
     timestamp: new Date().toISOString(),
     recordCount: cloudCache.attendance.length
   });
@@ -190,7 +200,7 @@ app.get('/api/sync', (req, res) => {
 // Bulk sync from client to cloud server
 app.post('/api/sync', (req, res) => {
   try {
-    const { attendance, users, classes, subjects, timetable, students, settings, customLogo } = req.body;
+    const { timetableVersion, attendance, users, classes, subjects, timetable, students, settings, customLogo } = req.body;
     
     if (Array.isArray(attendance)) {
       const isSim = (r: any) => {
@@ -216,22 +226,30 @@ app.post('/api/sync', (req, res) => {
     if (Array.isArray(classes) && classes.length > 0) {
       cloudCache.classes = classes;
     }
-    if (Array.isArray(subjects) && subjects.length > 0) {
-      cloudCache.subjects = subjects;
-    }
-    if (Array.isArray(timetable) && timetable.length > 0) {
-      cloudCache.timetable = timetable;
+    if (timetableVersion === TIMETABLE_SCHEMA_VERSION) {
+      if (Array.isArray(subjects) && subjects.length > 0) {
+        cloudCache.subjects = subjects;
+      }
+      if (Array.isArray(timetable) && timetable.length > 0) {
+        cloudCache.timetable = timetable;
+      }
     }
     if (Array.isArray(students) && students.length > 0) {
       cloudCache.students = students;
     }
     if (settings) {
-      cloudCache.settings = { ...cloudCache.settings, ...settings, sistem_aktif: true };
+      cloudCache.settings = {
+        ...cloudCache.settings,
+        ...settings,
+        tahun_sesi: timetableVersion === TIMETABLE_SCHEMA_VERSION ? (settings.tahun_sesi || '2027') : '2027',
+        sistem_aktif: true
+      };
     }
     if (customLogo !== undefined) {
       cloudCache.customLogo = customLogo;
     }
 
+    cloudCache.timetableVersion = TIMETABLE_SCHEMA_VERSION;
     saveCloudData(cloudCache);
 
     res.json({

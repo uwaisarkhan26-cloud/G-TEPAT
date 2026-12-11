@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { AttendanceRecord, SystemSettings } from '../types';
 import { SchoolLogo } from './SchoolLogo';
-import { Printer, Download, Filter, X, CheckCircle2, AlertTriangle, FileText, Calendar, Building2, UserCheck } from 'lucide-react';
+import { Printer, Download, Filter, X, Building2, UserCheck, FileText } from 'lucide-react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { StorageService } from '../services/storageService';
 import { formatSlotBadgeLabel, sortAttendanceChronologically } from '../utils/attendanceTiming';
+import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
 
 interface FormalReportPrintModalProps {
   isOpen: boolean;
@@ -66,7 +70,137 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   const uniqueClasses = Array.from(new Set(records.map(r => r.kelas))).filter(Boolean);
 
   const handlePrint = () => {
-    window.print();
+    const customLogo = StorageService.getCustomLogo();
+    const rowsHtml = filteredRecords.length === 0
+      ? `<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b;font-style:italic;">Tiada rekod kehadiran ditemui bagi tapisan yang dipilih.</td></tr>`
+      : filteredRecords
+          .map(
+            (r, idx) => `
+          <tr>
+            <td style="text-align:center;font-weight:700;">${idx + 1}</td>
+            <td style="font-family:monospace;">${escapeHtml(r.tarikh)}</td>
+            <td style="font-family:monospace;text-align:center;font-weight:700;">${escapeHtml(r.masa)}</td>
+            <td style="font-family:monospace;text-align:center;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
+            <td style="font-weight:700;">${escapeHtml(r.guru)}</td>
+            <td style="text-align:center;font-weight:800;">${escapeHtml(r.kelas)}</td>
+            <td>${escapeHtml(r.subjek)}</td>
+            <td style="text-align:center;font-weight:800;">${escapeHtml(r.status)}</td>
+            <td>${escapeHtml(r.catatan || '-')}</td>
+          </tr>
+        `
+          )
+          .join('');
+
+    const html = `<!DOCTYPE html>
+    <html lang="ms">
+    <head>
+      <meta charset="utf-8" />
+      <title>Laporan Formal Kehadiran PdP SK KEPAWA</title>
+      <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 11px; }
+        .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px double #0f172a; padding-bottom: 10px; margin-bottom: 12px; gap: 14px; }
+        .logo { width: 58px; height: 58px; object-fit: contain; }
+        .logo-badge { width: 54px; height: 54px; border-radius: 12px; background: #0f172a; color: #fbbf24; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16px; }
+        .center { text-align: center; flex: 1; }
+        .center h4 { margin: 0; font-size: 10px; text-transform: uppercase; color: #334155; }
+        .center h1 { margin: 3px 0; font-size: 18px; font-weight: 900; }
+        .center p { margin: 0; font-size: 10px; color: #475569; }
+        .meta { display: flex; justify-content: space-between; font-size: 10px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin-bottom: 12px; }
+        .title { text-align: center; margin: 10px 0 14px; }
+        .title h2 { margin: 0; font-size: 14px; font-weight: 900; text-decoration: underline; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+        .kpi-card { border: 1.5px solid #334155; border-radius: 8px; padding: 8px; text-align: center; }
+        .kpi-label { font-size: 9px; font-weight: 700; text-transform: uppercase; color: #475569; }
+        .kpi-val { font-size: 16px; font-weight: 900; margin-top: 2px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { border: 1px solid #334155; padding: 5px 6px; font-size: 10px; }
+        th { background: #0f172a; color: #fff; text-transform: uppercase; font-size: 9px; }
+        .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 32px; padding-top: 12px; border-top: 1.5px solid #64748b; }
+        .sig-line { margin-top: 44px; border-top: 1px solid #0f172a; padding-top: 4px; font-weight: 800; }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        ${customLogo ? `<img src="${customLogo}" class="logo" />` : `<div class="logo-badge">SKK</div>`}
+        <div class="center">
+          <h4>KEMENTERIAN PENDIDIKAN MALAYSIA &bull; JPN SABAH &bull; PPD BEAUFORT</h4>
+          <h1>SEKOLAH KEBANGSAAN KEPAWA</h1>
+          <p>Kod Sekolah: ${escapeHtml(settings.kod_sekolah || 'XBA6022')} | Sistem Kehadiran Guru PdP G-TEPAT</p>
+        </div>
+      </div>
+      <div class="meta">
+        <div><strong>No. Rujukan:</strong> SKK/600-4/1/1/(2027/GTEPAT)</div>
+        <div><strong>Tarikh Cetakan:</strong> ${escapeHtml(formattedDate)} | <strong>Sesi:</strong> Tahun 2027</div>
+      </div>
+      <div class="title">
+        <h2>LAPORAN FORMAL PEMANTAUAN KEHADIRAN GURU KE KELAS (PdP)</h2>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Jumlah Sesi</div><div class="kpi-val">${total}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Tepat Masa</div><div class="kpi-val">${tepat}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Lewat / Bertugas</div><div class="kpi-val">${lewat}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Kadar Ketepatan</div><div class="kpi-val">${peratus}%</div></div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Bil</th><th>Tarikh</th><th>Masa</th><th>Slot</th><th>Nama Guru</th><th>Kelas</th><th>Mata Pelajaran</th><th>Status</th><th>Catatan</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div class="signs">
+        <div>
+          <div>Disediakan Oleh:</div>
+          <div class="sig-line">${escapeHtml(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI')}</div>
+          <div>Penolong Kanan Pentadbiran, SK Kepawa</div>
+        </div>
+        <div>
+          <div>Disahkan &amp; Diperakukan Oleh:</div>
+          <div class="sig-line">${escapeHtml(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN')}</div>
+          <div>Guru Besar, SK Kepawa</div>
+        </div>
+      </div>
+    </body>
+    </html>`;
+    printHtmlDocument(html);
+  };
+
+  const handleDownloadPdf = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    doc.setFontSize(13);
+    doc.setFont('helvetica', 'bold');
+    doc.text('SEKOLAH KEBANGSAAN KEPAWA, BEAUFORT', 105, 16, { align: 'center' });
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text('LAPORAN FORMAL PEMANTAUAN KEHADIRAN GURU KE KELAS (PdP) - SESI 2027', 105, 22, { align: 'center' });
+    doc.setFontSize(9);
+    doc.text(`Tarikh Cetakan: ${formattedDate}   |   Jumlah: ${total}   |   Tepat Masa: ${tepat}   |   Lewat: ${lewat}   |   Ketepatan: ${peratus}%`, 105, 29, { align: 'center' });
+
+    autoTable(doc, {
+      startY: 35,
+      head: [['Bil', 'Tarikh', 'Masa', 'Slot', 'Nama Guru', 'Kelas', 'Subjek', 'Status', 'Catatan']],
+      body:
+        filteredRecords.length > 0
+          ? filteredRecords.map((r, i) => [
+              String(i + 1),
+              r.tarikh,
+              r.masa,
+              formatSlotBadgeLabel(r.slotId),
+              r.guru,
+              r.kelas,
+              r.subjek,
+              r.status,
+              r.catatan || '-'
+            ])
+          : [['-', '-', '-', '-', 'Tiada rekod kehadiran', '-', '-', '-', '-']],
+      styles: { fontSize: 7.5, cellPadding: 2 },
+      headStyles: { fillColor: [15, 23, 42] }
+    });
+
+    doc.save(`Laporan_Formal_GTEPAT_SK_KEPAWA_${todayStr}.pdf`);
   };
 
   const handleExportCsv = () => {
@@ -90,7 +224,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex justify-center p-2 sm:p-4 md:p-6 animate-fade-in print:p-0 print:bg-white">
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex justify-center p-2 sm:p-4 md:p-6 animate-fade-in print:p-0 print:bg-white">
       <div className="bg-white rounded-3xl shadow-2xl max-w-5xl w-full flex flex-col border border-slate-200 overflow-hidden my-auto print:border-none print:shadow-none print:rounded-none print:my-0">
         
         {/* Modal Top Control Bar (Hidden when printing) */}
@@ -110,24 +244,35 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={handleExportCsv}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition flex items-center gap-1.5 border border-slate-700"
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition flex items-center gap-1.5 border border-slate-700 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" />
               <span>Eksport CSV</span>
             </button>
             <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Muat Turun PDF</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrint}
-              className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-600 text-slate-950 text-xs font-black shadow-lg transition flex items-center gap-2"
+              className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-600 text-slate-950 text-xs font-black shadow-lg transition flex items-center gap-2 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>CETAK LAPORAN SEKARANG</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition"
+              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -245,7 +390,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             <div>
               <div className="flex gap-2">
                 <span className="font-bold w-24">No. Rujukan:</span>
-                <span className="font-mono">SKK/600-4/1/1/(2026/GTEPAT)</span>
+                <span className="font-mono">SKK/600-4/1/1/(2027/GTEPAT)</span>
               </div>
               <div className="flex gap-2">
                 <span className="font-bold w-24">Kategori:</span>
@@ -259,7 +404,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
               </div>
               <div className="flex gap-2 justify-end">
                 <span className="font-bold">Sesi Persekolahan:</span>
-                <span className="font-bold">Tahun 2026</span>
+                <span className="font-bold">Tahun 2027</span>
               </div>
             </div>
           </div>

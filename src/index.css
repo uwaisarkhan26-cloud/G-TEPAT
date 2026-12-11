@@ -31,11 +31,17 @@
     background-color: #180306;
     color: #fff7ed;
   }
+
+  input,
+  select,
+  textarea {
+    color: #0f172a;
+  }
 }
 
 @layer utilities {
   .animate-fade-in {
-    animation: fadeIn 0.25s ease-out forwards;
+    animation: fadeIn 0.2s ease-out forwards;
   }
 }
 
@@ -49,11 +55,9 @@
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 

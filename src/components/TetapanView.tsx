@@ -1,15 +1,30 @@
-import React, { useState, useRef } from 'react';
-import { Sliders, Save, Building2, UserCheck, Database, RefreshCw, AlertTriangle, Upload, Download, Image as ImageIcon, RotateCcw, Trash2, CheckCircle2 } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Sliders,
+  Save,
+  UserCheck,
+  Database,
+  RefreshCw,
+  AlertTriangle,
+  Upload,
+  Download,
+  Image as ImageIcon,
+  RotateCcw,
+  Trash2,
+  CheckCircle2
+} from 'lucide-react';
 import { SystemSettings } from '../types';
 import { StorageService } from '../services/storageService';
 import { SchoolLogo, downloadLogoAsPng, downloadLogoAsSvg } from './SchoolLogo';
 
 interface TetapanViewProps {
   settings: SystemSettings;
-  onRefresh: () => void;
+  onRefresh: (silent?: boolean) => void;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   onOpenResetModal?: () => void;
 }
+
+type ConfirmActionType = 'remove-logo' | 'clean-attendance' | 'reset-official' | 'reset-passwords' | null;
 
 export const TetapanView: React.FC<TetapanViewProps> = ({
   settings,
@@ -18,25 +33,30 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
   onOpenResetModal
 }) => {
   const [formData, setFormData] = useState<SystemSettings>(settings);
+  useEffect(() => {
+    setFormData(settings);
+  }, [settings]);
+
   const [hasCustomLogo, setHasCustomLogo] = useState<boolean>(() => !!StorageService.getCustomLogo());
   const [isUploading, setIsUploading] = useState(false);
   const [isActivating, setIsActivating] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmActionType>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleActivateSystem = async () => {
     setIsActivating(true);
-    const res = await StorageService.activateSystemFully();
+    await StorageService.activateSystemFully();
     await StorageService.syncWithCloud();
     setIsActivating(false);
     onShowToast('Sistem G-TEPAT SK Kepawa berjaya disahkan aktif sepenuhnya & akses dibuka untuk semua pengguna!', 'success');
-    onRefresh();
+    onRefresh(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     StorageService.saveSettings(formData);
     onShowToast('Tetapan sistem berjaya disimpan.', 'success');
-    onRefresh();
+    onRefresh(true);
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -62,7 +82,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
         setHasCustomLogo(true);
         setIsUploading(false);
         onShowToast('Logo rasmi SK Kepawa berjaya dimuat naik dan dikemas kini dalam seluruh sistem!', 'success');
-        onRefresh();
+        onRefresh(true);
       }
     };
     reader.onerror = () => {
@@ -72,15 +92,6 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
     reader.readAsDataURL(file);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
-    }
-  };
-
-  const handleRemoveCustomLogo = () => {
-    if (window.confirm('Adakah anda pasti mahu memadam logo yang dimuat naik dan kembali ke logo vektor asal sistem?')) {
-      StorageService.removeCustomLogo();
-      setHasCustomLogo(false);
-      onShowToast('Logo telah dikembalikan kepada lencana vektor asal sistem SK Kepawa.', 'info');
-      onRefresh();
     }
   };
 
@@ -102,11 +113,52 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
     }
   };
 
-  const handleResetDatabase = () => {
-    if (window.confirm('Adakah anda pasti mahu memuat semula pangkalan data sistem kepada Jadual Waktu Induk & Senarai Kelas Rasmi SK KEPAWA Sesi 2026?')) {
+  const executeConfirmedAction = () => {
+    if (confirmAction === 'remove-logo') {
+      StorageService.removeCustomLogo();
+      setHasCustomLogo(false);
+      onShowToast('Logo telah dikembalikan kepada lencana vektor asal sistem SK Kepawa.', 'info');
+      onRefresh(true);
+    } else if (confirmAction === 'clean-attendance') {
+      StorageService.cleanTestData();
+      onShowToast('Semua data ujian/simulasi telah dibersihkan. Sistem sedia dalam mod pengeluaran bersih!', 'success');
+      onRefresh(true);
+    } else if (confirmAction === 'reset-official') {
       StorageService.resetAllToOfficial();
-      onShowToast('Pangkalan data G-TEPAT telah dimuat semula mengikut jadual induk rasmi 2026!', 'success');
-      onRefresh();
+      onShowToast('Pangkalan data G-TEPAT telah dimuat semula mengikut jadual induk rasmi 2027!', 'success');
+      onRefresh(true);
+    } else if (confirmAction === 'reset-passwords') {
+      StorageService.resetAllPasswordsToDefault();
+      onShowToast('Semua kata laluan akaun guru telah di-reset kepada "Guru#2026!"', 'success');
+      onRefresh(true);
+    }
+    setConfirmAction(null);
+  };
+
+  const confirmDetails: Record<Exclude<ConfirmActionType, null>, { title: string; message: string; buttonLabel: string; buttonClass: string }> = {
+    'remove-logo': {
+      title: 'Kembalikan Logo Asal?',
+      message: 'Logo tersuai yang dimuat naik akan dipadam dan sistem akan menggunakan semula lencana vektor asal SK Kepawa.',
+      buttonLabel: 'Ya, Guna Logo Asal',
+      buttonClass: 'bg-rose-600 hover:bg-rose-700'
+    },
+    'clean-attendance': {
+      title: 'Reset Rekod Kehadiran PdP?',
+      message: 'Semua rekod kehadiran ujian/simulasi akan dipadam untuk memulakan mod pengeluaran bersih.',
+      buttonLabel: 'Ya, Kosongkan Rekod',
+      buttonClass: 'bg-rose-600 hover:bg-rose-700'
+    },
+    'reset-official': {
+      title: 'Reset Jadual & Kelas Rasmi 2027?',
+      message: 'Pangkalan data sistem akan dimuat semula mengikut Jadual Waktu Induk & Senarai 6 Kelas Rasmi SK KEPAWA Sesi 2027.',
+      buttonLabel: 'Ya, Pulihkan Rasmi 2027',
+      buttonClass: 'bg-amber-600 hover:bg-amber-700'
+    },
+    'reset-passwords': {
+      title: 'Reset Semua Kata Laluan Guru?',
+      message: 'Semua kata laluan akaun guru akan ditetapkan semula kepada kata laluan lalai "Guru#2026!".',
+      buttonLabel: 'Ya, Reset Kata Laluan',
+      buttonClass: 'bg-blue-600 hover:bg-blue-700'
     }
   };
 
@@ -129,7 +181,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
               Status Sistem: AKTIF SEPENUHNYA (100% OPERASIONAL)
             </h3>
             <p className="text-xs text-slate-300 max-w-xl">
-              Sistem G-TEPAT SK Kepawa Beaufort sesi 2026 beroperasi sepenuhnya. Semua 13 akaun guru dan pentadbir mempunyai akses lengkap ke modul PdP, Imbasan QR, Jadual Waktu, dan Laporan.
+              Sistem G-TEPAT SK Kepawa Beaufort sesi 2027 beroperasi sepenuhnya. Semua 13 akaun guru dan pentadbir mempunyai akses lengkap ke modul PdP, Imbasan QR, Jadual Waktu, dan Laporan.
             </p>
           </div>
 
@@ -159,7 +211,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
           </div>
           <div className="bg-white/5 rounded-2xl p-2.5 border border-white/10">
             <span className="text-[10px] text-slate-400 font-bold block">Sesi Persekolahan</span>
-            <span className="text-white font-black text-xs">Tahun 2026</span>
+            <span className="text-white font-black text-xs">Tahun 2027</span>
           </div>
         </div>
       </div>
@@ -207,12 +259,12 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
             </div>
 
             {/* Upload File Input Hidden */}
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleFileUpload} 
-              accept="image/png, image/jpeg, image/webp, image/svg+xml" 
-              className="hidden" 
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+              accept="image/png, image/jpeg, image/webp, image/svg+xml"
+              className="hidden"
             />
 
             {/* Buttons Row */}
@@ -221,7 +273,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
-                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-600/20 transition flex items-center gap-2"
+                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-600/20 transition flex items-center gap-2 cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
                 <span>{isUploading ? 'Memuat naik...' : 'Muat Naik Logo PNG / Imej'}</span>
@@ -230,7 +282,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadPng}
-                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2"
+                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2 cursor-pointer"
               >
                 <Download className="w-4 h-4 text-emerald-400" />
                 <span>Muat Turun Logo (PNG HD)</span>
@@ -239,7 +291,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadSvg}
-                className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200"
+                className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-slate-600" />
                 <span>SVG</span>
@@ -248,12 +300,12 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
               {hasCustomLogo && (
                 <button
                   type="button"
-                  onClick={handleRemoveCustomLogo}
-                  className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-rose-200"
+                  onClick={() => setConfirmAction('remove-logo')}
+                  className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-rose-200 cursor-pointer"
                   title="Padam logo tersuai dan kembali ke logo asal"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Padam & Guna Asal</span>
+                  <span>Padam &amp; Guna Asal</span>
                 </button>
               )}
             </div>
@@ -262,13 +314,13 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
       </div>
 
       {/* Tetapan Asas Sistem */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm text-slate-900">
         <div className="flex items-center gap-3 pb-4 border-b border-slate-100 mb-6">
           <div className="w-12 h-12 rounded-2xl bg-kepawa-100 text-kepawa-700 flex items-center justify-center text-xl">
             <Sliders className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-xl font-extrabold text-slate-900">Tetapan Maklumat Sekolah & Toleransi</h3>
+            <h3 className="text-xl font-extrabold text-slate-900">Tetapan Maklumat Sekolah &amp; Toleransi</h3>
             <p className="text-xs text-slate-500">Konfigurasi maklumat sekolah, pegawai pengesah dan parameter kehadiran.</p>
           </div>
         </div>
@@ -281,7 +333,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
               required
               value={formData.nama_sekolah}
               onChange={(e) => setFormData({ ...formData, nama_sekolah: e.target.value })}
-              className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+              className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
             />
           </div>
 
@@ -293,7 +345,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 required
                 value={formData.kod_sekolah}
                 onChange={(e) => setFormData({ ...formData, kod_sekolah: e.target.value })}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
               />
             </div>
             <div>
@@ -305,7 +357,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 required
                 value={formData.toleransi_lewat_minit}
                 onChange={(e) => setFormData({ ...formData, toleransi_lewat_minit: Number(e.target.value) })}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
               />
               <p className="text-[10px] text-slate-500 mt-1 font-medium">
                 Jarak masa Tepat Masa: 5 minit sebelum (06:55 PG) &amp; {formData.toleransi_lewat_minit || 5} minit selepas jam 7:00 PG.
@@ -321,7 +373,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 required
                 value={formData.daerah}
                 onChange={(e) => setFormData({ ...formData, daerah: e.target.value })}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
               />
             </div>
             <div>
@@ -331,7 +383,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 required
                 value={formData.tahun_sesi}
                 onChange={(e) => setFormData({ ...formData, tahun_sesi: e.target.value })}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
               />
             </div>
           </div>
@@ -349,7 +401,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                   required
                   value={formData.guru_besar}
                   onChange={(e) => setFormData({ ...formData, guru_besar: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                  className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                 />
               </div>
 
@@ -360,7 +412,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                   required
                   value={formData.pk_pentadbiran}
                   onChange={(e) => setFormData({ ...formData, pk_pentadbiran: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                  className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                 />
               </div>
             </div>
@@ -369,7 +421,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
           <div className="pt-4 border-t border-slate-100 flex justify-end">
             <button
               type="submit"
-              className="px-6 py-3 bg-kepawa-600 hover:bg-kepawa-700 text-white rounded-2xl font-black shadow-lg shadow-kepawa-600/20 transition flex items-center gap-2"
+              className="px-6 py-3 bg-kepawa-600 hover:bg-kepawa-700 text-white rounded-2xl font-black shadow-lg shadow-kepawa-600/20 transition flex items-center gap-2 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Simpan Tetapan</span>
@@ -385,7 +437,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
             <Database className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-lg font-black text-slate-900">Pangkalan Data Awan & Operasi Pengeluaran (Cloud Sync)</h3>
+            <h3 className="text-lg font-black text-slate-900">Pangkalan Data Awan &amp; Operasi Pengeluaran (Cloud Sync)</h3>
             <p className="text-xs text-slate-500">Penyegerakan masa nyata antara semua telefon guru dan komputer pentadbir.</p>
           </div>
         </div>
@@ -408,7 +460,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 } else {
                   onShowToast('Data tempatan sedia ada telah disimpan dan diselaraskan.', 'info');
                 }
-                onRefresh();
+                onRefresh(true);
               }}
               className="mt-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"
             >
@@ -426,13 +478,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('Adakah anda pasti mahu memadam semua rekod kehadiran ujian/simulasi untuk memulakan mod pengeluaran bersih?')) {
-                  StorageService.cleanTestData();
-                  onShowToast('Semua data ujian/simulasi telah dibersihkan. Sistem sedia dalam mod pengeluaran bersih!', 'success');
-                  onRefresh();
-                }
-              }}
+              onClick={() => setConfirmAction('clean-attendance')}
               className="mt-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"
             >
               <Trash2 className="w-3.5 h-3.5" /> Reset Semula Rekod Kehadiran
@@ -449,7 +495,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 Pusat Butang Reset Semula Sistem G-TEPAT
               </h4>
               <p className="text-[11px] text-amber-800 mt-0.5">
-                Gunakan butang di bawah untuk memuat semula konfigurasi asal atau reset kata laluan & jadual waktu.
+                Gunakan butang di bawah untuk memuat semula konfigurasi asal atau reset kata laluan &amp; jadual waktu.
               </p>
             </div>
 
@@ -468,22 +514,16 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
-              onClick={handleResetDatabase}
+              onClick={() => setConfirmAction('reset-official')}
               className="px-4 py-2.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
-              <span>Reset Semula Jadual & Kelas Rasmi 2026</span>
+              <span>Reset Semula Jadual &amp; Kelas Rasmi 2027</span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('Adakah anda pasti mahu menetapkan semula semua kata laluan 12 akaun guru kepada lalai "Guru#2026!"?')) {
-                  StorageService.resetAllPasswordsToDefault();
-                  onShowToast('Semua kata laluan akaun guru telah di-reset kepada "Guru#2026!"', 'success');
-                  onRefresh();
-                }
-              }}
+              onClick={() => setConfirmAction('reset-passwords')}
               className="px-4 py-2.5 bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-blue-600" />
@@ -492,7 +532,37 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Confirmation Modal (Replaces window.confirm) */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100 text-center my-auto">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-black text-slate-900">{confirmDetails[confirmAction].title}</h3>
+            <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+              {confirmDetails[confirmAction].message}
+            </p>
+            <div className="flex items-center justify-center gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmedAction}
+                className={`px-5 py-2.5 text-white rounded-xl font-bold text-xs shadow-lg cursor-pointer ${confirmDetails[confirmAction].buttonClass}`}
+              >
+                {confirmDetails[confirmAction].buttonLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
-

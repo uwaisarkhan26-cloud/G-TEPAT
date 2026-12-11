@@ -16,7 +16,8 @@ import {
   X,
   Radio,
   RotateCcw,
-  UserCheck
+  UserCheck,
+  Trophy
 } from 'lucide-react';
 import { SessionData } from '../types';
 import { SchoolLogo } from './SchoolLogo';
@@ -49,8 +50,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'dashboard', label: 'Dashboard Utama', icon: LayoutDashboard },
         { id: 'monitoring-live', label: 'Panel Monitoring Live', icon: Radio, badge: 'LIVE', highlight: true },
         { id: 'scan-qr', label: 'Imbas QR Kelas', icon: Camera, highlight: true },
-        { id: 'jadual', label: 'Jadual Waktu PdP 2026', icon: CalendarDays, badge: '7:00AM' },
-        { id: 'relief', label: 'Kelas Ganti (Relief)', icon: UserCheck, badge: 'GANTI', highlight: true },
+        { id: 'jadual', label: 'Jadual Waktu PdP 2027', icon: CalendarDays, badge: '7:00AM' },
+        { id: 'sukan', label: 'Jadual Sukan & Kokum Rabu', icon: Trophy, badge: 'RABU', highlight: true },
+        { id: 'relief', label: 'i-Relief', icon: UserCheck, badge: 'AUTO', highlight: true },
         { id: 'kelas', label: 'Pengurusan Kelas', icon: School },
         { id: 'subjek', label: 'Pengurusan Subjek', icon: BookOpen },
         { id: 'pengguna', label: 'Pengurusan Pengguna', icon: Users },
@@ -90,7 +92,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <h1 className="text-amber-400 font-black text-sm tracking-tight leading-none flex items-center gap-1.5">
                 <span>SK KEPAWA</span>
               </h1>
-              <span className="text-[10px] text-amber-100 font-extrabold tracking-wider uppercase">G-TEPAT 2026</span>
+              <span className="text-[10px] text-amber-100 font-extrabold tracking-wider uppercase">G-TEPAT 2027</span>
               <span className="flex items-center gap-1 text-[9px] text-emerald-400 font-bold mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                 AKTIF SEPENUHNYA
@@ -156,7 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       ? 'bg-red-600 text-white shadow-sm shadow-red-600/50 animate-pulse'
                       : isActive
                         ? 'bg-[#240509] text-amber-300'
-                        : item.badge === 'FORMAL' || item.badge === 'CETAK' || item.badge === 'GANTI'
+                        : item.badge === 'FORMAL' || item.badge === 'CETAK' || item.badge === 'AUTO'
                           ? 'bg-amber-400 text-[#240509] shadow' 
                           : 'bg-[#1a0307] text-amber-200 border border-amber-500/30'
                   }`}>

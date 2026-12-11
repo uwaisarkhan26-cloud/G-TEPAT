@@ -21,8 +21,9 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { TimetableSlot, ClassItem, SubjectItem, User as UserType, SessionData } from '../types';
-import { INITIAL_SLOTS, INITIAL_DAYS, OFFICIAL_MASTER_SCHEDULE, MasterScheduleItem } from '../data/initialData';
+import { INITIAL_SLOTS, INITIAL_DAYS, OFFICIAL_MASTER_SCHEDULE } from '../data/initialData';
 import { StorageService } from '../services/storageService';
+import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
 
 interface JadualViewProps {
   timetable: TimetableSlot[];
@@ -30,7 +31,7 @@ interface JadualViewProps {
   subjects: SubjectItem[];
   users: UserType[];
   session: SessionData;
-  onRefresh: () => void;
+  onRefresh: (silent?: boolean) => void;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
@@ -64,6 +65,8 @@ export const JadualView: React.FC<JadualViewProps> = ({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<TimetableSlot | null>(null);
+  const [deletingSlot, setDeletingSlot] = useState<TimetableSlot | null>(null);
+  const [isResetOfficialOpen, setIsResetOfficialOpen] = useState(false);
 
   // Form states for Add / Edit
   const [formHari, setFormHari] = useState<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'>('Isnin');
@@ -114,7 +117,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
     });
     onShowToast(`Slot jadual waktu bagi ${formKelas} (${formSubjek}) berjaya ditambah!`, 'success');
     setIsAddModalOpen(false);
-    onRefresh();
+    onRefresh(true);
   };
 
   // Update existing slot (KEMASKINI / EDIT)
@@ -134,17 +137,24 @@ export const JadualView: React.FC<JadualViewProps> = ({
     onShowToast(`Slot jadual waktu ${editingSlot.id} berjaya dikemaskini!`, 'success');
     setIsEditModalOpen(false);
     setEditingSlot(null);
-    onRefresh();
+    onRefresh(true);
   };
 
-  // Delete slot (PADAM)
+  // Delete slot (PADAM) - opens confirmation modal
   const handleDeleteSlot = (slot: TimetableSlot) => {
-    const confirmMsg = `Adakah anda pasti mahu memadamkan slot jadual ini?\n\nHari: ${slot.hari}\nSlot: ${slot.slotId}\nKelas: ${slot.kelas}\nSubjek: ${slot.subjek}\nGuru: ${slot.guru}`;
-    if (window.confirm(confirmMsg)) {
-      StorageService.deleteTimetableSlot(slot.id);
-      onShowToast(`Slot ${slot.subjek} (${slot.kelas} - ${slot.hari}) telah dipadam.`, 'info');
-      onRefresh();
+    setDeletingSlot(slot);
+  };
+
+  const handleConfirmDeleteSlot = () => {
+    if (!deletingSlot) return;
+    StorageService.deleteTimetableSlot(deletingSlot.id);
+    onShowToast(`Slot ${deletingSlot.subjek} (${deletingSlot.kelas} - ${deletingSlot.hari}) telah dipadam.`, 'info');
+    if (editingSlot?.id === deletingSlot.id) {
+      setIsEditModalOpen(false);
+      setEditingSlot(null);
     }
+    setDeletingSlot(null);
+    onRefresh(true);
   };
 
   // Duplicate slot (SALIN / GANDAKAN)
@@ -159,16 +169,19 @@ export const JadualView: React.FC<JadualViewProps> = ({
       bilik: slot.bilik
     });
     onShowToast(`Slot ${slot.subjek} berjaya digandakan! Anda boleh menyunting slot baharu ini.`, 'success');
-    onRefresh();
+    onRefresh(true);
   };
 
   // Reset/Sync timetable to official Jadual Induk
   const handleResetOfficialSchedule = () => {
-    if (window.confirm('Adakah anda pasti mahu menyusun semula data Jadual Waktu mengikut Jadual Induk Rasmi SK KEPAWA 2026?')) {
-      StorageService.resetTimetableToOfficial();
-      onRefresh();
-      onShowToast('Data Jadual Waktu telah berjaya disusun semula mengikut Jadual Induk Rasmi SK KEPAWA!', 'success');
-    }
+    setIsResetOfficialOpen(true);
+  };
+
+  const handleConfirmResetOfficialSchedule = () => {
+    StorageService.resetTimetableToOfficial();
+    setIsResetOfficialOpen(false);
+    onRefresh(true);
+    onShowToast('Data Jadual Waktu telah berjaya disusun semula mengikut Jadual Induk Rasmi SK KEPAWA 2027!', 'success');
   };
 
   // Filtered timetable for active view
@@ -218,17 +231,17 @@ export const JadualView: React.FC<JadualViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-black uppercase flex items-center gap-1">
               <CalendarDays className="w-3.5 h-3.5 text-blue-600" />
-              PANEL JADUAL WAKTU INDUK 2026
+              PANEL JADUAL WAKTU INDUK 2027
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold font-mono">
-              SK KEPAWA (SESI 2026)
+              SK KEPAWA (SESI 2027)
             </span>
           </div>
           <h3 className="text-2xl font-black text-slate-900 tracking-tight mt-1">
             Jadual Waktu Induk Rasmi & Penyelarasan PdP
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Sistem pengurusan jadual waktu rasmi SK Kepawa berlandaskan Jadual Induk 2026 dengan keupayaan Tambah, Edit / Kemaskini, Padam, Gandakan dan Cetak.
+            Sistem pengurusan jadual waktu rasmi SK Kepawa berlandaskan Jadual Induk 2027 dengan keupayaan Tambah, Edit / Kemaskini, Padam, Gandakan dan Cetak.
           </p>
         </div>
 
@@ -246,8 +259,73 @@ export const JadualView: React.FC<JadualViewProps> = ({
           )}
 
           <button
-            onClick={() => window.print()}
-            className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-bold transition flex items-center gap-2 border border-slate-200 shadow-sm"
+            type="button"
+            onClick={() => {
+              const slotMap = new Map(INITIAL_SLOTS.map(s => [s.id, s.display]));
+              const rows =
+                viewMode === 'official'
+                  ? OFFICIAL_MASTER_SCHEDULE.filter(item => {
+                      if (officialScope === 'core' && !item.isCoreItem) return false;
+                      if (officialClassFilter !== 'all' && item.kelas !== officialClassFilter) return false;
+                      if (officialDayFilter !== 'all' && item.hari !== officialDayFilter) return false;
+                      return true;
+                    }).map((item, i) => `
+                      <tr>
+                        <td style="text-align:center;">${i + 1}</td>
+                        <td>${escapeHtml(item.hari)}</td>
+                        <td style="font-family:monospace;">${escapeHtml(item.masa)}</td>
+                        <td style="font-weight:800;">${escapeHtml(item.kelas)}</td>
+                        <td><strong>${escapeHtml(item.subjekKod)}</strong> - ${escapeHtml(item.subjek)}</td>
+                        <td>${escapeHtml(item.guru)}</td>
+                      </tr>
+                    `)
+                  : filteredTimetable.map((slot, i) => `
+                      <tr>
+                        <td style="text-align:center;">${i + 1}</td>
+                        <td>${escapeHtml(slot.hari)}</td>
+                        <td style="font-family:monospace;">${escapeHtml(slot.masa || slotMap.get(slot.slotId) || slot.slotId)}</td>
+                        <td style="font-weight:800;">${escapeHtml(slot.kelas)}</td>
+                        <td><strong>${escapeHtml(slot.subjek)}</strong> - ${escapeHtml(getSubjectName(slot.subjek))}</td>
+                        <td>${escapeHtml(slot.guru)}</td>
+                      </tr>
+                    `);
+
+              const html = `<!DOCTYPE html>
+              <html lang="ms">
+              <head>
+                <meta charset="utf-8" />
+                <title>Jadual Waktu Induk SK KEPAWA 2027</title>
+                <style>
+                  @page { size: A4 landscape; margin: 12mm; }
+                  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 11px; }
+                  h1 { margin: 0; font-size: 16px; font-weight: 900; }
+                  p { margin: 2px 0 12px; font-size: 11px; color: #475569; }
+                  table { width: 100%; border-collapse: collapse; }
+                  th, td { border: 1px solid #334155; padding: 6px 8px; text-align: left; }
+                  th { background: #0f172a; color: #fff; font-size: 10px; text-transform: uppercase; }
+                </style>
+              </head>
+              <body>
+                <h1>JADUAL WAKTU INDUK SK KEPAWA, BEAUFORT (SESI 2027)</h1>
+                <p>Dicetak pada ${escapeHtml(new Date().toLocaleDateString('ms-MY'))} &bull; Jumlah paparan: ${rows.length} slot</p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width:40px;text-align:center;">Bil</th>
+                      <th>Hari</th>
+                      <th>Masa / Slot</th>
+                      <th>Kelas</th>
+                      <th>Mata Pelajaran</th>
+                      <th>Guru Mengajar</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rows.join('') || '<tr><td colspan="6" style="text-align:center;padding:16px;">Tiada slot jadual untuk dicetak.</td></tr>'}</tbody>
+                </table>
+              </body>
+              </html>`;
+              printHtmlDocument(html);
+            }}
+            className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-bold transition flex items-center gap-2 border border-slate-200 shadow-sm cursor-pointer"
             title="Cetak jadual waktu"
           >
             <Printer className="w-4 h-4 text-slate-600" />
@@ -255,11 +333,9 @@ export const JadualView: React.FC<JadualViewProps> = ({
           </button>
 
           <button
-            onClick={() => {
-              onRefresh();
-              onShowToast('Data jadual waktu telah diselaraskan.', 'info');
-            }}
-            className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 shadow-sm"
+            type="button"
+            onClick={() => onRefresh(false)}
+            className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-bold transition border border-slate-200 shadow-sm cursor-pointer"
             title="Segarkan data"
           >
             <RefreshCw className="w-4 h-4 text-slate-600" />
@@ -267,8 +343,9 @@ export const JadualView: React.FC<JadualViewProps> = ({
 
           {isAdminOrPk && (
             <button
+              type="button"
               onClick={() => handleOpenAddModal()}
-              className="px-5 py-2.5 bg-kepawa-600 hover:bg-kepawa-700 text-white rounded-2xl text-xs font-black shadow-lg shadow-kepawa-600/25 transition flex items-center gap-2"
+              className="px-5 py-2.5 bg-kepawa-600 hover:bg-kepawa-700 text-white rounded-2xl text-xs font-black shadow-lg shadow-kepawa-600/25 transition flex items-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Tambah Slot Baharu</span>
@@ -332,7 +409,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
               }`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-amber-600" />
-              <span>Jadual Induk Rasmi (10 Sesi)</span>
+              <span>Jadual Induk Rasmi ({OFFICIAL_MASTER_SCHEDULE.length} Sesi)</span>
             </button>
 
             <button
@@ -499,7 +576,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                     JADUAL INDUK RASMI SK KEPAWA
                   </span>
                   <span className="text-xs font-bold text-slate-500">
-                    Tahun 1 hingga Tahun 6 (Sesi 2026)
+                    Tahun 1 hingga Tahun 6 (Sesi 2027)
                   </span>
                 </div>
                 <h4 className="text-xl font-black text-slate-900 mt-1">
@@ -623,7 +700,11 @@ export const JadualView: React.FC<JadualViewProps> = ({
 
                     // Find corresponding slot in timetable if exists
                     const matchingSlot = timetable.find(
-                      t => t.hari === item.hari && t.kelas === item.kelas && (t.subjek === item.subjekKod || t.subjek === item.subjek)
+                      t =>
+                        t.hari === item.hari &&
+                        t.kelas === item.kelas &&
+                        (t.subjek === item.subjekKod || t.subjek === item.subjek) &&
+                        item.slotIds.includes(t.slotId)
                     );
 
                     return (
@@ -661,9 +742,9 @@ export const JadualView: React.FC<JadualViewProps> = ({
                         <td className="p-3.5 font-bold text-slate-800">
                           <div className="flex items-center gap-2">
                             <div className="w-6 h-6 rounded-full bg-kepawa-100 text-kepawa-800 flex items-center justify-center text-[10px] font-black shrink-0">
-                              {item.guru.charAt(0)}
+                              {item.guru ? item.guru.charAt(0) : 'P'}
                             </div>
-                            <span className="truncate max-w-xs">{item.guru}</span>
+                            <span className="truncate max-w-xs">{item.guru || 'Semua Guru / Perhimpunan'}</span>
                           </div>
                         </td>
                         <td className="p-3.5 text-center">
@@ -1090,8 +1171,8 @@ export const JadualView: React.FC<JadualViewProps> = ({
           MODAL 1: TAMBAH SLOT BAHARU (ADD SLOT)
           ========================================================= */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in no-print">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100">
+        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in no-print">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 my-auto">
             <div className="flex justify-between items-center pb-4 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center text-lg font-bold">
@@ -1102,9 +1183,10 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <p className="text-xs text-slate-500">Tetapkan hari, slot masa, guru, kelas dan subjek</p>
                 </div>
               </div>
-              <button 
-                onClick={() => setIsAddModalOpen(false)} 
-                className="text-slate-400 hover:text-slate-600 p-2 rounded-xl"
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-2 rounded-xl cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1117,7 +1199,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formHari}
                     onChange={(e) => setFormHari(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {INITIAL_DAYS.map(d => (
                       <option key={d} value={d}>{d}</option>
@@ -1130,7 +1212,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formSlotId}
                     onChange={(e) => setFormSlotId(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {INITIAL_SLOTS.filter(s => !s.isRecess).map(s => (
                       <option key={s.id} value={s.id}>{s.id} ({s.code})</option>
@@ -1145,7 +1227,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formKelas}
                     onChange={(e) => setFormKelas(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {classes.map(c => (
                       <option key={c.id} value={c.nama}>{c.nama}</option>
@@ -1158,7 +1240,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formSubjek}
                     onChange={(e) => setFormSubjek(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {subjects.map(s => (
                       <option key={s.id} value={s.kod}>{s.kod} - {s.nama}</option>
@@ -1172,7 +1254,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                 <select
                   value={formGuru}
                   onChange={(e) => setFormGuru(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                  className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                 >
                   {users.map(u => (
                     <option key={u.id} value={u.nama}>{u.nama} ({u.role.toUpperCase()})</option>
@@ -1187,7 +1269,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   value={formBilik}
                   onChange={(e) => setFormBilik(e.target.value)}
                   placeholder="Contoh: Bilik Darjah / Makmal Komputer / Padang"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-kepawa-500"
+                  className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-kepawa-500"
                 />
               </div>
 
@@ -1195,13 +1277,13 @@ export const JadualView: React.FC<JadualViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition"
+                  className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-kepawa-600 hover:bg-kepawa-700 text-white font-black rounded-xl shadow-md transition flex items-center gap-1.5"
+                  className="px-5 py-2.5 bg-kepawa-600 hover:bg-kepawa-700 text-white font-black rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Simpan Slot</span>
@@ -1216,8 +1298,8 @@ export const JadualView: React.FC<JadualViewProps> = ({
           MODAL 2: EDIT / KEMASKINI SLOT JADUAL WAKTU (UPDATE SLOT)
           ========================================================= */}
       {isEditModalOpen && editingSlot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in no-print">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100">
+        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in no-print">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 my-auto">
             <div className="flex justify-between items-center pb-4 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center text-lg font-bold">
@@ -1228,9 +1310,10 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <p className="text-xs text-slate-500">ID Slot: <strong className="font-mono text-slate-700">{editingSlot.id}</strong></p>
                 </div>
               </div>
-              <button 
-                onClick={() => { setIsEditModalOpen(false); setEditingSlot(null); }} 
-                className="text-slate-400 hover:text-slate-600 p-2 rounded-xl"
+              <button
+                type="button"
+                onClick={() => { setIsEditModalOpen(false); setEditingSlot(null); }}
+                className="text-slate-400 hover:text-slate-600 p-2 rounded-xl cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1243,7 +1326,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formHari}
                     onChange={(e) => setFormHari(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {INITIAL_DAYS.map(d => (
                       <option key={d} value={d}>{d}</option>
@@ -1256,7 +1339,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formSlotId}
                     onChange={(e) => setFormSlotId(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {INITIAL_SLOTS.filter(s => !s.isRecess).map(s => (
                       <option key={s.id} value={s.id}>{s.id} ({s.code})</option>
@@ -1271,7 +1354,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formKelas}
                     onChange={(e) => setFormKelas(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {classes.map(c => (
                       <option key={c.id} value={c.nama}>{c.nama}</option>
@@ -1284,7 +1367,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <select
                     value={formSubjek}
                     onChange={(e) => setFormSubjek(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {subjects.map(s => (
                       <option key={s.id} value={s.kod}>{s.kod} - {s.nama}</option>
@@ -1298,7 +1381,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                 <select
                   value={formGuru}
                   onChange={(e) => setFormGuru(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                  className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                 >
                   {users.map(u => (
                     <option key={u.id} value={u.nama}>{u.nama} ({u.role.toUpperCase()})</option>
@@ -1313,7 +1396,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   value={formBilik}
                   onChange={(e) => setFormBilik(e.target.value)}
                   placeholder="Contoh: Bilik Darjah / Makmal Sains"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-kepawa-500"
+                  className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-kepawa-500"
                 />
               </div>
 
@@ -1321,7 +1404,7 @@ export const JadualView: React.FC<JadualViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleDeleteSlot(editingSlot)}
-                  className="px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 font-bold rounded-xl transition flex items-center gap-1.5"
+                  className="px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Padam Slot Ini</span>
@@ -1331,13 +1414,13 @@ export const JadualView: React.FC<JadualViewProps> = ({
                   <button
                     type="button"
                     onClick={() => { setIsEditModalOpen(false); setEditingSlot(null); }}
-                    className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition"
+                    className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-black rounded-xl shadow-md transition flex items-center gap-1.5"
+                    className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-black rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Kemaskini Slot</span>
@@ -1345,6 +1428,72 @@ export const JadualView: React.FC<JadualViewProps> = ({
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================
+          MODAL 3: PADAM SLOT JADUAL (Replaces window.confirm)
+          ========================================================= */}
+      {deletingSlot && (
+        <div className="fixed inset-0 z-[110] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100 text-center my-auto">
+            <div className="w-14 h-14 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-black text-slate-900">Padam Slot Jadual Waktu?</h3>
+            <p className="text-xs text-slate-600 mt-1">
+              Slot <strong className="text-red-600">{deletingSlot.subjek}</strong> ({deletingSlot.kelas}) pada hari <strong>{deletingSlot.hari}</strong> ({deletingSlot.slotId}) bersama guru <strong>{deletingSlot.guru}</strong> akan dipadamkan.
+            </p>
+            <div className="flex items-center justify-center gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setDeletingSlot(null)}
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteSlot}
+                className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-xs shadow-lg shadow-red-600/20 cursor-pointer"
+              >
+                Ya, Padam Slot
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================
+          MODAL 4: SUSUN SEMULA JADUAL INDUK RASMI 2027
+          ========================================================= */}
+      {isResetOfficialOpen && (
+        <div className="fixed inset-0 z-[110] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100 text-center my-auto">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
+              <Sparkles className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-black text-slate-900">Susun Semula Jadual Induk 2027?</h3>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Semua slot jadual waktu akan diselaraskan semula mengikut ketetapan <strong>Jadual Waktu Induk Rasmi SK KEPAWA 2027</strong>.
+            </p>
+            <div className="flex items-center justify-center gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setIsResetOfficialOpen(false)}
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmResetOfficialSchedule}
+                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs shadow-lg shadow-amber-600/20 cursor-pointer"
+              >
+                Ya, Susun Semula 2027
+              </button>
+            </div>
           </div>
         </div>
       )}

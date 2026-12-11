@@ -30,6 +30,7 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
   const [hasCustomLogo, setHasCustomLogo] = useState<boolean>(() => !!StorageService.getCustomLogo());
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [confirmResetLogo, setConfirmResetLogo] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!isOpen) return null;
@@ -92,13 +93,12 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
     setIsDragging(false);
   };
 
-  const handleRemoveLogo = () => {
-    if (window.confirm('Kembalikan logo kepada rekaan vektor asal sistem SK Kepawa?')) {
-      StorageService.removeCustomLogo();
-      setHasCustomLogo(false);
-      onShowToast('Logo telah dikembalikan kepada lencana vektor asal SK Kepawa.', 'info');
-      if (onRefresh) onRefresh();
-    }
+  const handleConfirmRemoveLogo = () => {
+    StorageService.removeCustomLogo();
+    setHasCustomLogo(false);
+    setConfirmResetLogo(false);
+    onShowToast('Logo telah dikembalikan kepada lencana vektor asal SK Kepawa.', 'info');
+    if (onRefresh) onRefresh();
   };
 
   const handleDownloadPng = async () => {
@@ -120,8 +120,8 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+      <div className="bg-white text-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] my-auto">
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between relative">
           <div className="flex items-center gap-3">
@@ -220,7 +220,7 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadPng}
-                className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black transition flex items-center gap-2 shadow-sm"
+                className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black transition flex items-center gap-2 shadow-sm cursor-pointer"
               >
                 <Download className="w-4 h-4 text-emerald-400" />
                 <span>Muat Turun PNG HD</span>
@@ -229,7 +229,7 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadSvg}
-                className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200"
+                className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-slate-600" />
                 <span>Muat Turun SVG</span>
@@ -237,14 +237,34 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
             </div>
 
             {hasCustomLogo && (
-              <button
-                type="button"
-                onClick={handleRemoveLogo}
-                className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-rose-200"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Padam & Guna Asal</span>
-              </button>
+              confirmResetLogo ? (
+                <div className="flex items-center gap-2 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-xl">
+                  <span className="text-[11px] font-bold text-rose-800">Kembalikan logo asal?</span>
+                  <button
+                    type="button"
+                    onClick={handleConfirmRemoveLogo}
+                    className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-black cursor-pointer"
+                  >
+                    Ya
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetLogo(false)}
+                    className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-bold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetLogo(true)}
+                  className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-rose-200 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Padam &amp; Guna Asal</span>
+                </button>
+              )
             )}
           </div>
         </div>
@@ -254,7 +274,7 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition"
+            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer"
           >
             Tutup
           </button>

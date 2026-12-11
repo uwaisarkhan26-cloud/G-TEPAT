@@ -20,6 +20,7 @@ import {
 import { AttendanceRecord, ClassItem, SubjectItem, User, SessionData } from '../types';
 import { StorageService } from '../services/storageService';
 import { formatSlotBadgeLabel, sortAttendanceChronologically } from '../utils/attendanceTiming';
+import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
 
 interface RekodViewProps {
   records: AttendanceRecord[];
@@ -27,7 +28,7 @@ interface RekodViewProps {
   subjects: SubjectItem[];
   users: User[];
   session: SessionData;
-  onRefresh: () => void;
+  onRefresh: (silent?: boolean) => void;
   isRefreshing?: boolean;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   onOpenFormalPrintModal: () => void;
@@ -96,7 +97,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
 
   const handleTriggerRefresh = () => {
     setLocalRefreshing(true);
-    onRefresh();
+    onRefresh(false);
     setTimeout(() => {
       setLocalRefreshing(false);
     }, 500);
@@ -116,7 +117,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
     });
     onShowToast('Rekod kehadiran manual berjaya disimpan.', 'success');
     setIsAddManualOpen(false);
-    onRefresh();
+    onRefresh(true);
   };
 
   const handleOpenEdit = (rec: AttendanceRecord) => {
@@ -150,7 +151,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
     onShowToast('Rekod kehadiran berjaya dikemaskini.', 'success');
     setIsEditOpen(false);
     setActiveRecord(null);
-    onRefresh();
+    onRefresh(true);
   };
 
   const handleToggleStatus = (rec: AttendanceRecord) => {
@@ -165,7 +166,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
 
     StorageService.updateAttendanceRecord(updated);
     onShowToast(`Status berjaya ditukar kepada ${newStatus}.`, 'info');
-    onRefresh();
+    onRefresh(true);
   };
 
   const handleOpenSlip = (rec: AttendanceRecord) => {
@@ -184,7 +185,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
       onShowToast('Rekod kehadiran telah dipadamkan.', 'info');
       setIsDeleteModalOpen(false);
       setActiveRecord(null);
-      onRefresh();
+      onRefresh(true);
     }
   };
 
@@ -219,7 +220,62 @@ export const RekodView: React.FC<RekodViewProps> = ({
   };
 
   const handlePrintSingleSlip = () => {
-    window.print();
+    if (!activeRecord) return;
+    const logo = StorageService.getCustomLogo();
+    const html = `<!DOCTYPE html>
+    <html lang="ms">
+    <head>
+      <meta charset="utf-8" />
+      <title>Slip Pengesahan Kehadiran PdP - ${escapeHtml(activeRecord.guru)}</title>
+      <style>
+        @page { size: A4 portrait; margin: 16mm; }
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; }
+        .slip { border: 2px solid #0f172a; border-radius: 14px; padding: 24px; max-width: 680px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 14px; margin-bottom: 16px; }
+        .left { display: flex; align-items: center; gap: 12px; }
+        .logo { width: 48px; height: 48px; object-fit: contain; }
+        .badge { width: 46px; height: 46px; border-radius: 10px; background: #0f172a; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 13px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+        .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; background: #f8fafc; }
+        .label { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; }
+        .val { font-size: 13px; font-weight: 800; margin-top: 2px; }
+        .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 34px; padding-top: 16px; border-top: 1px solid #cbd5e1; text-align: center; font-size: 11px; }
+        .line { margin-top: 40px; border-top: 1px solid #475569; padding-top: 4px; font-weight: 700; }
+      </style>
+    </head>
+    <body>
+      <div class="slip">
+        <div class="header">
+          <div class="left">
+            ${logo ? `<img src="${logo}" class="logo" />` : `<div class="badge">SKK</div>`}
+            <div>
+              <div style="font-weight:900;font-size:15px;">SK KEPAWA BEAUFORT</div>
+              <div style="font-size:11px;font-weight:700;color:#475569;">Sistem Pengurusan Keberadaan Guru (G-TEPAT)</div>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <span style="background:#0f172a;color:#fff;padding:4px 8px;border-radius:6px;font-size:10px;font-weight:800;">SLIP RASMI</span>
+            <div style="font-size:10px;font-family:monospace;color:#64748b;margin-top:4px;">Ref: ${escapeHtml(activeRecord.id)}</div>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="box"><div class="label">Nama Guru</div><div class="val">${escapeHtml(activeRecord.guru)}</div></div>
+          <div class="box"><div class="label">Status Keberadaan</div><div class="val">${escapeHtml(activeRecord.status)}</div></div>
+        </div>
+        <div class="grid" style="grid-template-columns:1fr 1fr 1fr;">
+          <div class="box"><div class="label">Kelas</div><div class="val">${escapeHtml(activeRecord.kelas)}</div></div>
+          <div class="box"><div class="label">Subjek</div><div class="val">${escapeHtml(activeRecord.subjek)}</div></div>
+          <div class="box"><div class="label">Tarikh &amp; Masa</div><div class="val">${escapeHtml(activeRecord.tarikh)} (${escapeHtml(activeRecord.masa)})</div></div>
+        </div>
+        <div class="box"><div class="label">Catatan</div><div class="val" style="font-weight:600;">${escapeHtml(activeRecord.catatan || 'Tiada catatan tambahan.')}</div></div>
+        <div class="signs">
+          <div><div class="line">Tandatangan Guru</div><div>${escapeHtml(activeRecord.guru)}</div></div>
+          <div><div class="line">Disahkan Oleh Pentadbiran</div><div>G-TEPAT SK KEPAWA</div></div>
+        </div>
+      </div>
+    </body>
+    </html>`;
+    printHtmlDocument(html);
   };
 
   const customLogo = StorageService.getCustomLogo();
@@ -496,8 +552,8 @@ export const RekodView: React.FC<RekodViewProps> = ({
 
       {/* Modal 1: Edit Attendance Record */}
       {isEditOpen && activeRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 max-h-[90vh] overflow-y-auto my-auto">
             <div className="flex justify-between items-center pb-4 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center text-lg font-bold">
@@ -508,8 +564,9 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <p className="text-xs text-slate-500 font-mono">ID: {activeRecord.id}</p>
                 </div>
               </div>
-              <button 
-                onClick={() => { setIsEditOpen(false); setActiveRecord(null); }} 
+              <button
+                type="button"
+                onClick={() => { setIsEditOpen(false); setActiveRecord(null); }}
                 className="text-slate-400 hover:text-slate-600 p-2 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -524,7 +581,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                     type="date"
                     value={editTarikh}
                     onChange={(e) => setEditTarikh(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
                     required
                   />
                 </div>
@@ -535,7 +592,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                     value={editMasa}
                     onChange={(e) => setEditMasa(e.target.value)}
                     placeholder="HH:MM:SS"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold focus:ring-2 focus:ring-blue-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-mono font-bold focus:ring-2 focus:ring-blue-500"
                     required
                   />
                 </div>
@@ -546,7 +603,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                 <select
                   value={editGuru}
                   onChange={(e) => setEditGuru(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
+                  className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
                 >
                   {users.map(u => (
                     <option key={u.id} value={u.nama}>{u.nama}</option>
@@ -560,7 +617,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <select
                     value={editKelas}
                     onChange={(e) => setEditKelas(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
                   >
                     {classes.map(c => (
                       <option key={c.id} value={c.nama}>{c.nama}</option>
@@ -572,7 +629,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <select
                     value={editSubjek}
                     onChange={(e) => setEditSubjek(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
                   >
                     {subjects.map(s => (
                       <option key={s.id} value={s.nama}>{s.nama}</option>
@@ -587,7 +644,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="TEPAT MASA">TEPAT MASA</option>
                     <option value="LEWAT">LEWAT</option>
@@ -600,7 +657,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                     value={editCatatan}
                     onChange={(e) => setEditCatatan(e.target.value)}
                     placeholder="Contoh: Imbasan QR / Bertugas"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-blue-500"
+                    className="w-full p-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               </div>
@@ -627,8 +684,8 @@ export const RekodView: React.FC<RekodViewProps> = ({
 
       {/* Modal 2: Delete Confirmation Modal */}
       {isDeleteModalOpen && activeRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 border border-slate-100 text-center">
+        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-sm w-full p-6 border border-slate-100 text-center my-auto">
             <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center text-xl mx-auto mb-3">
               <Trash2 className="w-6 h-6" />
             </div>
@@ -659,14 +716,15 @@ export const RekodView: React.FC<RekodViewProps> = ({
 
       {/* Modal 3: Slip Pengesahan Kehadiran Individu */}
       {isSlipOpen && activeRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 md:p-8 border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-xl w-full p-6 md:p-8 border border-slate-200 max-h-[90vh] overflow-y-auto my-auto">
             <div className="flex justify-between items-center pb-4 border-b border-slate-200">
               <div className="flex items-center gap-2 text-slate-900 font-black text-sm uppercase">
                 <Printer className="w-4 h-4 text-kepawa-700" /> Slip Pengesahan Kehadiran PdP
               </div>
-              <button 
-                onClick={() => { setIsSlipOpen(false); setActiveRecord(null); }} 
+              <button
+                type="button"
+                onClick={() => { setIsSlipOpen(false); setActiveRecord(null); }}
                 className="text-slate-400 hover:text-slate-600 p-2 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -779,8 +837,8 @@ export const RekodView: React.FC<RekodViewProps> = ({
 
       {/* Modal 4: Manual Attendance Add Modal */}
       {isAddManualOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100">
+        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100 my-auto">
             <div className="flex justify-between items-center pb-4 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-kepawa-100 text-kepawa-700 flex items-center justify-center text-lg font-bold">
@@ -791,8 +849,9 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <p className="text-xs text-slate-500">Tambah log kehadiran guru ke kelas</p>
                 </div>
               </div>
-              <button 
-                onClick={() => setIsAddManualOpen(false)} 
+              <button
+                type="button"
+                onClick={() => setIsAddManualOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-2 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -805,7 +864,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                 <select
                   value={formGuru}
                   onChange={(e) => setFormGuru(e.target.value)}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                  className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                 >
                   {users.map(u => (
                     <option key={u.id} value={u.nama}>{u.nama}</option>
@@ -819,7 +878,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <select
                     value={formKelas}
                     onChange={(e) => setFormKelas(e.target.value)}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {classes.map(c => (
                       <option key={c.id} value={c.nama}>{c.nama}</option>
@@ -831,7 +890,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <select
                     value={formSubjek}
                     onChange={(e) => setFormSubjek(e.target.value)}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     {subjects.map(s => (
                       <option key={s.id} value={s.nama}>{s.nama}</option>
@@ -846,7 +905,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                   <select
                     value={formStatus}
                     onChange={(e) => setFormStatus(e.target.value as any)}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
                   >
                     <option value="TEPAT MASA">TEPAT MASA</option>
                     <option value="LEWAT">LEWAT</option>
@@ -859,7 +918,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                     value={formCatatan}
                     onChange={(e) => setFormCatatan(e.target.value)}
                     placeholder="Contoh: Pendaftaran manual"
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-kepawa-500"
+                    className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-kepawa-500"
                   />
                 </div>
               </div>

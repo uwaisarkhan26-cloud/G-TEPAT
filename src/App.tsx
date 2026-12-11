@@ -48,6 +48,7 @@ import { LoginView } from './components/LoginView';
 import { ResetModal } from './components/ResetModal';
 import { ShareAppModal } from './components/ShareAppModal';
 import { ReliefView } from './components/ReliefView';
+import { SukanView } from './components/SukanView';
 
 export default function App() {
   const [session, setSession] = useState<SessionData | null>(null);
@@ -103,16 +104,18 @@ export default function App() {
     setSettings(StorageService.getSettings());
   }, []);
 
-  const handleManualRefresh = useCallback(async (silent = false) => {
+  const handleManualRefresh = useCallback(async (silentOrEvent: boolean | unknown = false) => {
+    const silent = silentOrEvent === true;
+    refreshData();
     setIsSyncing(true);
     try {
-      const res = await StorageService.syncWithCloud();
+      await StorageService.syncWithCloud();
       refreshData();
       if (!silent) {
         const recCount = StorageService.getAttendance().length;
         showToast(`Data berjaya disegarkan semula! (${recCount} rekod kehadiran terkini diselaraskan)`, 'success');
       }
-    } catch (err) {
+    } catch {
       refreshData();
       if (!silent) {
         showToast('Data setempat disegarkan semula.', 'info');
@@ -120,7 +123,7 @@ export default function App() {
     } finally {
       setTimeout(() => {
         setIsSyncing(false);
-      }, 500);
+      }, 350);
     }
   }, [refreshData, showToast]);
 
@@ -406,8 +409,8 @@ export default function App() {
       case 'pengguna': return 'Pengurusan Pengguna DELIMa';
       case 'kelas': return 'Pengurusan Kelas';
       case 'subjek': return 'Pengurusan Subjek';
-      case 'jadual': return 'Jadual Waktu PdP 2026';
-      case 'relief': return 'Panel Kelas Ganti (Relief)';
+      case 'jadual': return 'Jadual Waktu PdP 2027';
+      case 'relief': return 'Panel I-RELIEF';
       case 'scan-qr': return 'Imbas QR Kelas (PdP)';
       case 'qr': return 'Panel Kod QR Kelas';
       case 'rekod': return 'Rekod Kehadiran PdP';
@@ -571,7 +574,7 @@ export default function App() {
           }}
         />
 
-        <div className="p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fade-in flex-grow">
+        <div className="p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto flex-grow">
           <PwaInstallBanner />
 
           {/* Access Restriction Notice for Non-Admin trying to access restricted views */}
@@ -666,6 +669,12 @@ export default function App() {
               users={users}
               session={session}
               onRefresh={handleManualRefresh}
+              onShowToast={showToast}
+            />
+          )}
+
+          {isAdmin && currentTab === 'sukan' && (
+            <SukanView
               onShowToast={showToast}
             />
           )}

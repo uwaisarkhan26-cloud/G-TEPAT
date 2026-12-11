@@ -17,7 +17,7 @@ import { StorageService } from '../services/storageService';
 interface ResetModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onRefresh: () => void;
+  onRefresh: (silent?: boolean) => void;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
@@ -38,7 +38,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
     try {
       StorageService.cleanTestData();
       onShowToast('Semua rekod kehadiran PdP berjaya di-reset semula (dibersihkan)!', 'success');
-      onRefresh();
+      onRefresh(true);
       handleClose();
     } catch {
       onShowToast('Ralat semasa membersihkan rekod kehadiran.', 'error');
@@ -52,7 +52,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
     try {
       StorageService.cleanTodayAttendance();
       onShowToast('Rekod kehadiran PdP tarikh semasa (hari ini) berjaya dikosongkan!', 'success');
-      onRefresh();
+      onRefresh(true);
       handleClose();
     } catch {
       onShowToast('Ralat semasa mengosongkan kehadiran hari ini.', 'error');
@@ -65,8 +65,8 @@ export const ResetModal: React.FC<ResetModalProps> = ({
     setIsProcessing(true);
     try {
       StorageService.resetTimetableAndClasses();
-      onShowToast('Jadual Waktu Induk dan Senarai Kelas rasmi 2026 berjaya dimuat semula!', 'success');
-      onRefresh();
+      onShowToast('Jadual Waktu Induk dan Senarai Kelas rasmi 2027 berjaya dimuat semula!', 'success');
+      onRefresh(true);
       handleClose();
     } catch {
       onShowToast('Ralat semasa menetapkan semula jadual waktu.', 'error');
@@ -80,7 +80,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
     try {
       StorageService.resetAllPasswordsToDefault();
       onShowToast('Semua kata laluan akaun guru & pentadbir telah di-reset kepada "Guru#2026!"', 'success');
-      onRefresh();
+      onRefresh(true);
       handleClose();
     } catch {
       onShowToast('Ralat semasa menetapkan semula kata laluan.', 'error');
@@ -98,8 +98,8 @@ export const ResetModal: React.FC<ResetModalProps> = ({
     setIsProcessing(true);
     try {
       StorageService.resetAllToOfficial();
-      onShowToast('Sistem G-TEPAT telah di-reset semula sepenuhnya kepada konfigurasi asal rasmi 2026!', 'success');
-      onRefresh();
+      onShowToast('Sistem G-TEPAT telah di-reset semula sepenuhnya kepada konfigurasi asal rasmi 2027!', 'success');
+      onRefresh(true);
       handleClose();
     } catch {
       onShowToast('Ralat semasa tetapan semula penuh sistem.', 'error');
@@ -116,8 +116,8 @@ export const ResetModal: React.FC<ResetModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in no-print">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-xl w-full border border-slate-100 max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in no-print">
+      <div className="bg-white text-slate-900 rounded-3xl shadow-2xl max-w-xl w-full border border-slate-100 max-h-[92vh] flex flex-col overflow-hidden my-auto">
         {/* Header */}
         <div className="p-5 sm:p-6 pb-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 via-rose-50/30 to-amber-50/40">
           <div className="flex items-center gap-3">
@@ -130,7 +130,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
                   Pusat Kawalan Reset Semula
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-100 text-amber-800">
-                  G-TEPAT 2026
+                  G-TEPAT 2027
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -255,19 +255,19 @@ export const ResetModal: React.FC<ResetModalProps> = ({
             <div className="flex-grow">
               <div className="flex items-center justify-between">
                 <span className="font-black text-slate-900 text-xs sm:text-sm">
-                  2. Reset Semula Jadual Waktu & Senarai Kelas
+                  3. Reset Semula Jadual Waktu &amp; Senarai Kelas
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 uppercase">
-                  Takwim 2026
+                  Takwim 2027
                 </span>
               </div>
               <p className="text-slate-500 text-[11px] mt-1 leading-relaxed">
-                Pulihkan jadual waktu induk rasmi SK Kepawa (slot bermula 7:00 pagi) dan senarai 7 bilik darjah kepada tetapan asal.
+                Pulihkan jadual waktu induk rasmi SK Kepawa (slot bermula 7:00 pagi) dan senarai 6 bilik darjah kepada tetapan asal.
               </p>
               {selectedOption === 'timetable' && (
                 <div className="mt-3 pt-3 border-t border-amber-200/60 flex items-center justify-between">
                   <span className="text-[11px] text-amber-900 font-bold">
-                    Pulihkan jadual induk & kelas asal 2026?
+                    Pulihkan jadual induk &amp; kelas asal 2027?
                   </span>
                   <button
                     type="button"
@@ -301,14 +301,14 @@ export const ResetModal: React.FC<ResetModalProps> = ({
             <div className="flex-grow">
               <div className="flex items-center justify-between">
                 <span className="font-black text-slate-900 text-xs sm:text-sm">
-                  3. Reset Semula Kata Laluan Semua Akaun
+                  4. Reset Semula Kata Laluan Semua Akaun
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 uppercase">
                   DELIMa KPM
                 </span>
               </div>
               <p className="text-slate-500 text-[11px] mt-1 leading-relaxed">
-                Tetapkan semula kata laluan semua 12 akaun guru dan pentadbir kepada kata laluan piawai rasmi: <code className="bg-slate-100 px-1 py-0.5 rounded font-bold text-slate-800">Guru#2026!</code>
+                Tetapkan semula kata laluan semua akaun guru dan pentadbir kepada kata laluan piawai rasmi: <code className="bg-slate-100 px-1 py-0.5 rounded font-bold text-slate-800">Guru#2026!</code>
               </p>
               {selectedOption === 'passwords' && (
                 <div className="mt-3 pt-3 border-t border-blue-200/60 flex items-center justify-between">
@@ -347,7 +347,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
             <div className="flex-grow">
               <div className="flex items-center justify-between">
                 <span className="font-black text-slate-900 text-xs sm:text-sm">
-                  4. Reset Semula Penuh Sistem (Pulih Asal Lengkap)
+                  5. Reset Semula Penuh Sistem (Pulih Asal Lengkap)
                 </span>
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 uppercase">
                   Master Reset
@@ -367,7 +367,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
                       placeholder='Taip "RESET"'
                       value={confirmText}
                       onChange={(e) => setConfirmText(e.target.value)}
-                      className="p-2 border border-slate-300 rounded-xl font-black text-xs uppercase flex-grow focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      className="p-2 bg-white text-slate-900 border border-slate-300 rounded-xl font-black text-xs uppercase flex-grow focus:outline-none focus:ring-2 focus:ring-purple-500"
                     />
                     <button
                       type="button"
@@ -391,7 +391,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
         {/* Footer */}
         <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
           <span className="text-[11px] text-slate-500">
-            Sistem G-TEPAT SK Kepawa Beaufort © 2026
+            Sistem G-TEPAT SK Kepawa Beaufort © 2027
           </span>
           <button
             onClick={handleClose}
