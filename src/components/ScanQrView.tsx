@@ -67,7 +67,10 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
   
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const captureInputRef = useRef<HTMLInputElement | null>(null);
   const retryTimeoutRef = useRef<any>(null);
+  const isStartingRef = useRef<boolean>(false);
+  const manualCameraIdRef = useRef<string>('');
   const containerId = 'gtepat-qr-camera-stream';
 
   // Play crisp audio beep
@@ -157,37 +160,23 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
     }, 700);
   }, [classes, isProcessing, onScanSuccess]);
 
-  // Stop camera
+  // Stop camera cleanly
   const stopScanner = async () => {
     try {
       if (scannerRef.current && scannerRef.current.isScanning) {
         await scannerRef.current.stop();
       }
-      setScannerActive(false);
     } catch (e) {
       console.warn('Error stopping scanner:', e);
+    } finally {
+      setScannerActive(false);
     }
   };
 
-  // Request camera permission explicitly via user gesture
-  const handleRequestCameraPermission = async () => {
-    setCameraError(null);
-    try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ 
-          video: { facingMode: facingMode } 
-        });
-        stream.getTracks().forEach(t => t.stop());
-      }
-      await startScanner();
-    } catch (err: any) {
-      console.warn('Camera request error:', err);
-      setCameraError('Kebenaran kamera tidak diberikan atau disekat oleh pelayar. Sila benarkan akses kamera pada pelayar telefon anda dan tekan "Aktifkan Kamera Sekarang".');
-    }
-  };
-
-  // Start camera with auto-mounting retry loop
-  const startScanner = async () => {
+  // Start camera with single-flight lock (prevents Android/Samsung double-start race)
+  const startScanner = async (overrideFacing?: 'environment' | 'user', overrideDeviceId?: string) => {
+    if (isStartingRef.current) return;
+    isStartingRef.current = true;
     setCameraError(null);
     setIsProcessing(false);
 
@@ -196,16 +185,17 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
       retryTimeoutRef.current = null;
     }
 
-    let attempts = 0;
-    const attemptStart = async () => {
+    const activeFacing = overrideFacing || facingMode;
+    const activeDeviceId = overrideDeviceId !== undefined ? overrideDeviceId : manualCameraIdRef.current;
+
+    const runStart = async (attempt = 0): Promise<void> => {
       const containerEl = document.getElementById(containerId);
       if (!containerEl) {
-        if (attempts < 15) {
-          attempts++;
-          retryTimeoutRef.current = setTimeout(attemptStart, 100);
-        } else {
-          setCameraError('Ruang paparan kamera tidak dapat dimuatkan. Sila tekan butang "Aktifkan Kamera Sekarang" di bawah.');
+        if (attempt < 12) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+          return runStart(attempt + 1);
         }
+        setCameraError('Ruang paparan kamera tidak dapat dimuatkan. Sila tekan butang "Aktifkan Kamera Sekarang" di bawah.');
         return;
       }
 
@@ -219,27 +209,10 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
           });
         }
 
-        // Fetch cameras list
-        try {
-          const devices = await Html5Qrcode.getCameras();
-          if (devices && devices.length > 0) {
-            setAvailableCameras(devices);
-            if (!selectedCameraId) {
-              const backCam = devices.find(d => 
-                d.label.toLowerCase().includes('back') || 
-                d.label.toLowerCase().includes('rear') || 
-                d.label.toLowerCase().includes('environment')
-              );
-              setSelectedCameraId(backCam ? backCam.id : devices[0].id);
-            }
-          }
-        } catch (err) {
-          console.warn('Could not enumerate cameras:', err);
-        }
-
-        const cameraConfig = selectedCameraId 
-          ? { deviceId: { exact: selectedCameraId } }
-          : { facingMode: facingMode };
+        // Use facingMode directly unless user explicitly picked a camera ID (avoids multi-lens lockups on Samsung/Android)
+        const cameraConfig: string | MediaTrackConstraints = activeDeviceId
+          ? { deviceId: { exact: activeDeviceId } }
+          : { facingMode: activeFacing };
 
         await scannerRef.current.start(
           cameraConfig,
@@ -247,7 +220,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
             fps: 15,
             qrbox: (viewfinderWidth, viewfinderHeight) => {
               const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-              const qrboxSize = Math.floor(minEdge * 0.75);
+              const qrboxSize = Math.max(180, Math.floor(minEdge * 0.72));
               return {
                 width: qrboxSize,
                 height: qrboxSize
@@ -264,41 +237,90 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
         );
 
         setScannerActive(true);
+
+        // Enumerate cameras AFTER stream permission is granted (safe, no state-triggered restart)
+        try {
+          const devices = await Html5Qrcode.getCameras();
+          if (devices && devices.length > 0) {
+            setAvailableCameras(devices);
+          }
+        } catch {
+          // ignore camera enumeration errors
+        }
       } catch (err: any) {
         console.warn('Scanner start error:', err);
         setScannerActive(false);
         const errMsg = err?.message || String(err);
-        if (errMsg.includes('NotAllowedError') || errMsg.includes('Permission')) {
-          setCameraError('Kebenaran kamera diperlukan. Sila tekan butang "Aktifkan Kamera Sekarang" di bawah dan benarkan akses kamera.');
+        if (errMsg.includes('NotAllowedError') || errMsg.includes('Permission') || errMsg.includes('denied')) {
+          setCameraError(
+            'Akses kamera disekat pada aplikasi pelayar telefon anda. Jika keluar mesej "Update permissions" / "Internet needs camera access", tekan "Update permissions" → Kebenaran (Permissions) → Kamera → Benarkan (Allow), kemudian tekan "Aktifkan Kamera Sekarang".'
+          );
         } else if (errMsg.includes('NotFoundError') || errMsg.includes('DevicesNotFoundError')) {
-          setCameraError('Tiada kamera dikesan pada peranti ini. Sila pastikan peranti mempunyai kamera yang berfungsi.');
+          setCameraError('Tiada kamera dikesan pada pelayar ini. Anda masih boleh guna butang "Ambil Foto QR" di bawah.');
         } else if (errMsg.includes('NotReadableError') || errMsg.includes('Could not start video source')) {
-          setCameraError('Kamera sedang digunakan oleh aplikasi lain.');
+          setCameraError('Kamera sedang digunakan oleh aplikasi lain atau pelayar menyekat video. Tutup aplikasi kamera lain atau guna "Ambil Foto QR".');
         } else {
-          setCameraError('Kamera tidak aktif dalam paparan ini. Sila tekan "Aktifkan Kamera Sekarang" atau muat naik gambar Kod QR.');
+          setCameraError('Kamera langsung belum aktif. Pastikan kebenaran Kamera pelayar (Chrome/Samsung Internet/Safari) telah dibenarkan, atau guna "Ambil Foto QR".');
         }
       }
     };
 
-    attemptStart();
+    try {
+      await runStart();
+    } finally {
+      isStartingRef.current = false;
+    }
+  };
+
+  // Request camera permission explicitly via user gesture
+  const handleRequestCameraPermission = async () => {
+    setCameraError(null);
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setCameraError('Akses kamera memerlukan sambungan HTTPS yang selamat. Sila buka pautan rasmi HTTPS atau guna butang "Ambil Foto QR".');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError('Pelayar dalam aplikasi ini (cth. pelayar WhatsApp/Telegram) tidak menyokong kamera langsung. Sila buka dalam Chrome / Safari / Samsung Internet, atau guna "Ambil Foto QR".');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode }
+      });
+      stream.getTracks().forEach(t => t.stop());
+      await startScanner(facingMode, manualCameraIdRef.current);
+    } catch (err: any) {
+      console.warn('Camera request error:', err);
+      const msg = err?.name || err?.message || '';
+      if (String(msg).includes('NotAllowed') || String(msg).includes('Permission')) {
+        setCameraError(
+          'Kebenaran kamera belum dibenarkan oleh telefon/pelayar anda. Jika muncul butang "Update permissions" di bawah skrin, tekan butang tersebut → Permissions → Camera → Allow. Selepas itu, tekan "Aktifkan Kamera Sekarang".'
+        );
+      } else {
+        await startScanner(facingMode, manualCameraIdRef.current);
+      }
+    }
   };
 
   // Toggle Camera Facing
   const toggleCameraFacing = async () => {
-    await stopScanner();
-    setFacingMode(prev => (prev === 'environment' ? 'user' : 'environment'));
+    const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
+    manualCameraIdRef.current = '';
     setSelectedCameraId('');
+    setFacingMode(nextFacing);
+    await startScanner(nextFacing, '');
   };
 
   // Switch Selected Camera
   const handleCameraChange = async (newCameraId: string) => {
+    manualCameraIdRef.current = newCameraId;
     setSelectedCameraId(newCameraId);
-    await stopScanner();
+    await startScanner(facingMode, newCameraId);
   };
 
-  // Start on mount
+  // Start once on mount cleanly
   useEffect(() => {
-    startScanner();
+    startScanner('environment', '');
     return () => {
       if (retryTimeoutRef.current) {
         clearTimeout(retryTimeoutRef.current);
@@ -307,7 +329,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
         scannerRef.current.stop().catch(() => {});
       }
     };
-  }, [facingMode, selectedCameraId]);
+  }, []);
 
   // Handle File Upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -401,14 +423,23 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
         </div>
 
         {/* Tab Selection Modes */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mt-4 p-1.5 bg-slate-100 rounded-2xl max-w-lg mx-auto">
+        <div className="flex flex-wrap items-center justify-center gap-2 mt-4 p-1.5 bg-slate-100 rounded-2xl max-w-lg mx-auto">
           <button
             type="button"
-            onClick={startScanner}
+            onClick={() => startScanner()}
             className="py-2 px-4 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 bg-white text-slate-900 shadow-sm border border-slate-200 cursor-pointer"
           >
             <Camera className="w-3.5 h-3.5" />
             <span>Kamera Langsung</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => captureInputRef.current?.click()}
+            className="py-2 px-4 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm border border-amber-300 cursor-pointer"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>Ambil Foto QR (Kamera Telefon)</span>
           </button>
         </div>
       </div>
@@ -430,8 +461,9 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
                 <select
                   value={selectedCameraId}
                   onChange={(e) => handleCameraChange(e.target.value)}
-                  className="bg-slate-800 text-slate-200 text-[11px] font-bold rounded-xl px-2 py-1 border border-slate-700 focus:outline-none"
+                  className="bg-slate-800 text-slate-200 text-[11px] font-bold rounded-xl px-2 py-1 border border-slate-700 focus:outline-none max-w-[120px]"
                 >
+                  <option value="">Auto ({facingMode === 'environment' ? 'Belakang' : 'Depan'})</option>
                   {availableCameras.map(cam => (
                     <option key={cam.id} value={cam.id}>
                       {cam.label || `Kamera ${cam.id.slice(0, 5)}`}
@@ -442,7 +474,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
 
               <button
                 onClick={toggleCameraFacing}
-                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 transition"
+                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
                 title="Tukar Kamera Belakang / Hadapan"
               >
                 <SwitchCamera className="w-3.5 h-3.5" />
@@ -450,8 +482,8 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
               </button>
 
               <button
-                onClick={startScanner}
-                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+                onClick={() => startScanner()}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer"
                 title="Mulakan Semula Kamera"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -460,7 +492,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
           </div>
 
           {/* Viewfinder Container */}
-          <div className="relative w-full min-h-[280px] max-h-[380px] rounded-2xl bg-slate-900 overflow-hidden flex flex-col items-center justify-center border border-slate-800">
+          <div className="relative w-full min-h-[290px] max-h-[400px] rounded-2xl bg-slate-900 overflow-hidden flex items-center justify-center border border-slate-800">
             <div id={containerId} className="w-full h-full overflow-hidden" />
 
             {/* Laser scanning crosshairs */}
@@ -482,25 +514,34 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
               </div>
             )}
 
-            {/* Fallback / Error view */}
+            {/* Fallback / Error overlay */}
             {!scannerActive && (
-              <div className="p-6 text-center z-10 space-y-3">
-                <QrCode className="w-14 h-14 text-gold-400 mb-2 animate-pulse mx-auto" />
-                <p className="text-sm font-black text-slate-200">
+              <div className="absolute inset-0 p-5 text-center z-10 flex flex-col items-center justify-center bg-slate-900/95 space-y-3 overflow-y-auto">
+                <QrCode className="w-12 h-12 text-gold-400 animate-pulse mx-auto shrink-0" />
+                <p className="text-sm font-black text-slate-100">
                   {cameraError ? 'Kebenaran Kamera Diperlukan' : 'Menghidupkan Pengimbas Kamera...'}
                 </p>
                 {cameraError && (
-                  <p className="text-xs text-amber-300 max-w-sm mx-auto bg-amber-950/70 p-3 rounded-2xl border border-amber-800 leading-relaxed font-semibold">
+                  <p className="text-[11px] text-amber-200 max-w-sm mx-auto bg-amber-950/80 p-3 rounded-2xl border border-amber-700/80 leading-relaxed font-semibold">
                     {cameraError}
                   </p>
                 )}
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <button
+                    type="button"
                     onClick={handleRequestCameraPermission}
                     className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 rounded-xl text-xs font-black shadow-lg transition inline-flex items-center gap-2 cursor-pointer active:scale-95"
                   >
                     <Camera className="w-4 h-4 text-slate-950" />
                     <span>Aktifkan Kamera Sekarang</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => captureInputRef.current?.click()}
+                    className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl text-xs font-black shadow-lg transition inline-flex items-center gap-2 cursor-pointer active:scale-95"
+                  >
+                    <Smartphone className="w-4 h-4 text-slate-950" />
+                    <span>Ambil Foto QR</span>
                   </button>
                 </div>
               </div>
@@ -515,6 +556,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
               className="text-xs text-gold-400 hover:text-gold-300 font-bold flex items-center gap-1 cursor-pointer"
             >
@@ -524,7 +566,15 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
           </div>
         </div>
 
-      {/* Hidden File Input for Image Scanning */}
+      {/* Hidden File Inputs for Native Camera Capture & Gallery Image Scanning */}
+      <input
+        type="file"
+        ref={captureInputRef}
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handleFileUpload}
+      />
       <input
         type="file"
         ref={fileInputRef}
