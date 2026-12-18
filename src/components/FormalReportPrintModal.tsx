@@ -5,7 +5,7 @@ import { Printer, Download, Filter, X, Building2, UserCheck, FileText } from 'lu
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { StorageService } from '../services/storageService';
-import { formatSlotBadgeLabel, sortAttendanceChronologically } from '../utils/attendanceTiming';
+import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
 import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
 
 interface FormalReportPrintModalProps {
@@ -27,10 +27,10 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
   if (!isOpen) return null;
 
-  const todayStr = new Date().toISOString().split('T')[0];
   const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const todayStr = getLocalDateString(now);
+  const sevenDaysAgo = getLocalDateString(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
+  const thirtyDaysAgo = getLocalDateString(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
 
   const filteredRecords = sortAttendanceChronologically(
     records.filter(r => {
@@ -127,7 +127,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         <div class="center">
           <h4>KEMENTERIAN PENDIDIKAN MALAYSIA &bull; JPN SABAH &bull; PPD BEAUFORT</h4>
           <h1>SEKOLAH KEBANGSAAN KEPAWA</h1>
-          <p>Kod Sekolah: ${escapeHtml(settings.kod_sekolah || 'XBA6022')} | Sistem Kehadiran Guru PdP G-TEPAT</p>
+          <p>Kod Sekolah: ${escapeHtml(settings.kod_sekolah || 'XBA6019')} | Sistem Kehadiran Guru PdP G-TEPAT</p>
         </div>
       </div>
       <div class="meta">
@@ -204,17 +204,30 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   };
 
   const handleExportCsv = () => {
-    let csv = "data:text/csv;charset=utf-8,Bil,Tarikh,Masa,Slot,Nama Guru,Kelas,Mata Pelajaran,Status,Catatan\n";
+    const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = ['Bil,Tarikh,Masa,Slot,Nama Guru,Kelas,Mata Pelajaran,Status,Catatan'];
     filteredRecords.forEach((r, idx) => {
-      csv += `"${idx + 1}","${r.tarikh}","${r.masa}","${formatSlotBadgeLabel(r.slotId)}","${r.guru}","${r.kelas}","${r.subjek}","${r.status}","${r.catatan || '-'}"\n`;
+      rows.push([
+        idx + 1,
+        r.tarikh,
+        r.masa,
+        formatSlotBadgeLabel(r.slotId),
+        r.guru,
+        r.kelas,
+        r.subjek,
+        r.status,
+        r.catatan || '-'
+      ].map(csvCell).join(','));
     });
-    const encodedUri = encodeURI(csv);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Laporan_Formal_G-TEPAT_SK_KEPAWA_${todayStr}.csv`);
+    const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `Laporan_Formal_G-TEPAT_SK_KEPAWA_${todayStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const formattedDate = new Date().toLocaleDateString('ms-MY', {
@@ -538,7 +551,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
               4.0 PERAKUAN & ULASAN PENTADBIR
             </h4>
             <p className="text-slate-700 leading-relaxed text-[11px]">
-              Laporan ini dijana secara automatik berasaskan log imbasan masa nyata Kod QR Bilik Darjah dalam aplikasi <strong>G-TEPAT SK KEPAWA</strong>. Rekod ini sah dan diperakukan bagi tujuan pemantauan keberadaan guru serta pelaporan pengurusan kurikulum sekolah 2026.
+              Laporan ini dijana secara automatik berasaskan log imbasan masa nyata Kod QR Bilik Darjah dalam aplikasi <strong>G-TEPAT SK KEPAWA</strong>. Rekod ini sah dan diperakukan bagi tujuan pemantauan keberadaan guru serta pelaporan pengurusan kurikulum sekolah 2027.
             </p>
           </div>
 
@@ -579,7 +592,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
           {/* Footer watermark & page count */}
           <div className="mt-8 pt-3 border-t border-slate-200 text-center font-sans text-[10px] text-slate-400 flex items-center justify-between">
-            <span>Sistem Pengurusan Kehadiran Guru PdP G-TEPAT © 2026 SK KEPAWA</span>
+            <span>Sistem Pengurusan Kehadiran Guru PdP G-TEPAT © 2027 SK KEPAWA</span>
             <span className="font-mono">Mukasurat 1 / 1</span>
             <span>Dicetak Pada: {new Date().toLocaleTimeString('ms-MY')}</span>
           </div>

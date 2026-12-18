@@ -17,7 +17,8 @@ import {
   Radio,
   RotateCcw,
   UserCheck,
-  Trophy
+  Trophy,
+  Share2
 } from 'lucide-react';
 import { SessionData } from '../types';
 import { SchoolLogo } from './SchoolLogo';
@@ -29,6 +30,7 @@ interface SidebarProps {
   onOpenLogout: () => void;
   onOpenLogoManager?: () => void;
   onOpenResetModal?: () => void;
+  onOpenShareApp?: () => void;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
 }
@@ -40,6 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenLogout,
   onOpenLogoManager,
   onOpenResetModal,
+  onOpenShareApp,
   isMobileOpen = false,
   onCloseMobile
 }) => {
@@ -174,6 +177,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Actions footer */}
       <div className="p-3 border-t border-amber-500/25 space-y-1 bg-[#1b0307]">
+        {onOpenShareApp && (
+          <button
+            onClick={() => {
+              if (onCloseMobile) onCloseMobile();
+              onOpenShareApp();
+            }}
+            className="w-full flex items-center gap-3 px-3.5 py-2 rounded-2xl text-xs font-bold text-emerald-300 hover:bg-emerald-500/15 hover:text-emerald-200 transition cursor-pointer active:scale-95"
+            title="Salin Pautan Awam untuk Telefon Guru"
+          >
+            <Share2 className="w-4 h-4 text-emerald-400" />
+            <span>Pautan Guru (Telefon)</span>
+          </button>
+        )}
+
         {isAdminOrPk && onOpenResetModal && (
           <button
             onClick={() => {

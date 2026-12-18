@@ -31,8 +31,9 @@ import {
   X
 } from 'lucide-react';
 import { AttendanceRecord, ClassItem, SubjectItem, User, SessionData, Student } from '../types';
-import { OFFICIAL_MASTER_SCHEDULE, MasterScheduleItem, INITIAL_SLOTS } from '../data/initialData';
+import { OFFICIAL_MASTER_SCHEDULE, MasterScheduleItem, INITIAL_SLOTS, SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from '../data/initialData';
 import { StorageService } from '../services/storageService';
+import { getLocalDateString } from '../utils/attendanceTiming';
 
 interface LiveMonitoringViewProps {
   session: SessionData;
@@ -164,7 +165,7 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
     year: 'numeric'
   });
 
-  const todayDateStr = currentTime.toISOString().split('T')[0];
+  const todayDateStr = getLocalDateString(currentTime);
 
   // Filter records for today (or fallback to latest if demo data spans past days)
   const todayRecords = useMemo(() => {
@@ -195,15 +196,29 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
     return OFFICIAL_MASTER_SCHEDULE.filter(s => s.hari === validScheduleDay);
   }, [validScheduleDay]);
 
-  // Current slot estimate based on current time (with 5-min pre-start window: 06:55 - 12:50)
+  // Current slot estimate based on current time (with 5-min pre-start window; Rabu includes Kokum 07:00-08:00 & S12 12:50-13:20)
   const currentSlotEstimate = useMemo(() => {
     const [h, m] = timeString.split(':').map(Number);
     const minutes = h * 60 + m;
+    const isRabu = validScheduleDay === 'Rabu';
 
     if (minutes < 6 * 60 + 55) return { name: 'Pra-PdP (Sebelum 06:55 AM)', isRecess: false, slot: null };
+    if (isRabu && minutes >= 6 * 60 + 55 && minutes < 7 * 60 + 55) {
+      return {
+        name: 'Kokurikulum / Sukan Rabu (07:00 - 08:00 AM • PdP mula 08:00 AM)',
+        isRecess: false,
+        slot: minutes >= 7 * 60 + 30 ? 'S2' : 'S1'
+      };
+    }
     if (minutes >= 6 * 60 + 55 && minutes < 7 * 60 + 25) return { name: 'Slot 1 (07:00 - 07:30 AM • Zon Tepat 06:55–07:05)', isRecess: false, slot: 'S1' };
     if (minutes >= 7 * 60 + 25 && minutes < 7 * 60 + 55) return { name: 'Slot 2 (07:30 - 08:00 AM)', isRecess: false, slot: 'S2' };
-    if (minutes >= 7 * 60 + 55 && minutes < 8 * 60 + 25) return { name: 'Slot 3 (08:00 - 08:30 AM)', isRecess: false, slot: 'S3' };
+    if (minutes >= 7 * 60 + 55 && minutes < 8 * 60 + 25) {
+      return {
+        name: isRabu ? 'Slot 3 / PdP W1 Rabu (08:00 - 08:30 AM • Zon Tepat 07:55–08:05)' : 'Slot 3 (08:00 - 08:30 AM)',
+        isRecess: false,
+        slot: 'S3'
+      };
+    }
     if (minutes >= 8 * 60 + 25 && minutes < 8 * 60 + 55) return { name: 'Slot 4 (08:30 - 09:00 AM)', isRecess: false, slot: 'S4' };
     if (minutes >= 8 * 60 + 55 && minutes < 9 * 60 + 30) return { name: 'Slot 5 (09:00 - 09:30 AM)', isRecess: false, slot: 'S5' };
     if (minutes >= 9 * 60 + 30 && minutes < 9 * 60 + 45) return { name: 'WAKTU REHAT (09:30 - 09:50 AM)', isRecess: true, slot: 'RECESS' };
@@ -212,9 +227,14 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
     if (minutes >= 10 * 60 + 45 && minutes < 11 * 60 + 15) return { name: 'Slot 8 (10:50 - 11:20 AM)', isRecess: false, slot: 'S8' };
     if (minutes >= 11 * 60 + 15 && minutes < 11 * 60 + 45) return { name: 'Slot 9 (11:20 - 11:50 AM)', isRecess: false, slot: 'S9' };
     if (minutes >= 11 * 60 + 45 && minutes < 12 * 60 + 15) return { name: 'Slot 10 (11:50 - 12:20 PM)', isRecess: false, slot: 'S10' };
-    if (minutes >= 12 * 60 + 15 && minutes <= 12 * 60 + 50) return { name: 'Slot 11 (12:20 - 12:50 PM)', isRecess: false, slot: 'S11' };
-    return { name: 'Tamat Sesi Persekolahan (Selepas 12:50 PM)', isRecess: false, slot: null };
-  }, [timeString]);
+    if (minutes >= 12 * 60 + 15 && minutes <= (isRabu ? 12 * 60 + 45 : 12 * 60 + 50)) return { name: 'Slot 11 (12:20 - 12:50 PM)', isRecess: false, slot: 'S11' };
+    if (isRabu && minutes >= 12 * 60 + 45 && minutes <= 13 * 60 + 20) return { name: 'Slot 12 / PdP W10 Rabu (12:50 - 01:20 PM)', isRecess: false, slot: 'S12' };
+    return {
+      name: isRabu ? 'Tamat Sesi Rabu (Selepas 01:20 PM)' : 'Tamat Sesi Persekolahan (Selepas 12:50 PM)',
+      isRecess: false,
+      slot: null
+    };
+  }, [timeString, validScheduleDay]);
 
   // Per-Class Real-Time Status Computation
   const classStatusList = useMemo(() => {
@@ -224,7 +244,12 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
       const latestRecord = classRecords.length > 0 ? classRecords[classRecords.length - 1] : null;
 
       // Scheduled item right now for this class
-      const scheduledNow = daySchedule.find(s => s.kelas.toLowerCase() === cls.nama.toLowerCase());
+      const activeSlotId = currentSlotEstimate.slot;
+      const scheduledNow =
+        (activeSlotId && activeSlotId !== 'RECESS'
+          ? daySchedule.find(s => s.kelas.toLowerCase() === cls.nama.toLowerCase() && s.slotIds.includes(activeSlotId))
+          : undefined) ||
+        daySchedule.find(s => s.kelas.toLowerCase() === cls.nama.toLowerCase());
 
       const isCurrentActive = !!latestRecord;
       const isLate = latestRecord ? latestRecord.status === 'LEWAT' : false;
@@ -242,7 +267,7 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
         activeSubject: latestRecord ? latestRecord.subjek : (scheduledNow ? scheduledNow.subjek : 'PdP Berjadual'),
       };
     });
-  }, [classes, todayRecords, daySchedule]);
+  }, [classes, todayRecords, daySchedule, currentSlotEstimate.slot]);
 
   // Filtered live feed records
   const filteredFeed = useMemo(() => {
@@ -294,7 +319,7 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
               <Activity className="w-6 h-6 text-emerald-400 animate-pulse" />
             </h1>
             <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-              Memantau status kehadiran semua guru ke 6 bilik darjah secara automatik berasaskan imbasan QR kod sesi 2026.
+              Memantau status kehadiran semua guru ke 6 bilik darjah secara automatik berasaskan imbasan QR kod sesi 2027.
             </p>
           </div>
 
@@ -546,6 +571,54 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
       {/* VIEW 1: MATRIKS BILIK DARJAH (CLASS STATUS GRID) */}
       {viewMode === 'matrix' && (
         <div className="space-y-4">
+          {/* Wednesday Sukan & Permainan Duty Tracker Banner */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#052e22] via-[#064e3b] to-[#1b0307] border border-emerald-400/50 text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 shadow-md">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-[#240509] text-[10px] font-black uppercase">
+                  SUKAN &amp; PERMAINAN RABU (07.00 – 08.00 PG)
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[10px] font-black">
+                  Semua Guru Bertanggungjawab &amp; Bertugas ({users.length} Guru)
+                </span>
+              </div>
+              <p className="text-xs text-emerald-100/90 font-medium">
+                Tapak Perhimpunan / Padang • Kehadiran Sukan Direkod Hari Ini:{' '}
+                <strong className="text-amber-300">
+                  {todayRecords.filter(r => isSukanRabuTarget(r.kelas) || r.subjek.toUpperCase().includes('KOKURIKULUM')).length} / {users.length} Guru
+                </strong>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onQuickCheckIn && (
+                <button
+                  type="button"
+                  onClick={() => onQuickCheckIn(SUKAN_RABU_QR_CONFIG.nama)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#240509] text-xs font-black flex items-center gap-1.5 cursor-pointer shadow"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Imbas Hadir Sukan</span>
+                </button>
+              )}
+              {onOpenQrModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    let origin = window.location.origin;
+                    if (origin.includes('aistudio.google.com') || origin.includes('localhost')) {
+                      origin = 'https://g-tepat.netlify.app';
+                    }
+                    onOpenQrModal(SUKAN_RABU_QR_CONFIG.nama, `${origin}/?scan=${encodeURIComponent(SUKAN_RABU_QR_CONFIG.scanParam)}`);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-amber-300" />
+                  <span>QR Sukan Rabu</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
               <School className="w-4 h-4 text-kepawa-700" />
@@ -865,7 +938,7 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
               <div className="flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-amber-600" />
                 <h3 className="text-base font-black text-slate-900 uppercase">
-                  Senarai Murid SK KEPAWA Sesi 2026 (Tahun 1 - 6)
+                  Senarai Murid SK KEPAWA Sesi 2027 (Tahun 1 - 6)
                 </h3>
                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">
                   {students.length} Murid
@@ -1069,7 +1142,7 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-500 font-bold">
-                Tahun Persekolahan 2026 • SK KEPAWA
+                Tahun Persekolahan 2027 • SK KEPAWA
               </span>
               <button
                 onClick={() => setSelectedClassForStudents(null)}

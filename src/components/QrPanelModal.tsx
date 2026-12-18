@@ -13,36 +13,60 @@ import {
   Sparkles,
   CheckCircle2,
   ExternalLink,
-  FileText
+  FileText,
+  Trophy,
+  Users,
+  Clock,
+  MapPin
 } from 'lucide-react';
-import { ClassItem } from '../types';
+import { ClassItem, User } from '../types';
 import { SchoolLogo } from './SchoolLogo';
 import { QrCodeRenderer } from './QrCodeRenderer';
 import QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
 import { StorageService } from '../services/storageService';
+import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from '../data/initialData';
 import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
 
 interface QrViewProps {
   classes: ClassItem[];
+  users?: User[];
   onOpenClassQrModal: (className: string, qrPayload: string) => void;
   onNavigateToScanner?: () => void;
 }
 
+interface PosterPrintEntry {
+  nama: string;
+  darjah?: number;
+  guru_kelas?: string;
+  pembantu_guru_kelas?: string;
+  qrPayload: string;
+  qrDataUrl: string;
+  isSukanRabu?: boolean;
+  scheduleLine?: string;
+  locationLine?: string;
+  dutyTeachers?: string[];
+}
+
 const buildPosterPrintHtml = (
-  posters: Array<{
-    nama: string;
-    darjah?: number;
-    guru_kelas?: string;
-    pembantu_guru_kelas?: string;
-    qrPayload: string;
-    qrDataUrl: string;
-  }>,
+  posters: PosterPrintEntry[],
   customLogo: string | null
 ) => {
   const pagesHtml = posters
-    .map(
-      (item, idx) => `
+    .map((item, idx) => {
+      const teachersGrid =
+        item.isSukanRabu && item.dutyTeachers && item.dutyTeachers.length > 0
+          ? `<div class="duty-box">
+              <div class="duty-title">SENARAI GURU BERTANGGUNGJAWAB &amp; BERTUGAS (SEMUA GURU · ${item.dutyTeachers.length} ORANG)</div>
+              <div class="duty-grid">
+                ${item.dutyTeachers
+                  .map((name, i) => `<div class="duty-item">${i + 1}. ${escapeHtml(name)}</div>`)
+                  .join('')}
+              </div>
+            </div>`
+          : '';
+
+      return `
       <div class="poster-page ${idx < posters.length - 1 ? 'page-break' : ''}">
         <div class="poster-header">
           ${
@@ -53,45 +77,57 @@ const buildPosterPrintHtml = (
           <div class="school-info">
             <h2>SEKOLAH KEBANGSAAN KEPAWA</h2>
             <p>PETI SURAT 143, 89807 BEAUFORT, SABAH</p>
-            <p class="meta">KOD SEKOLAH: XBA6022 | SESI PERSEKOLAHAN 2027</p>
+            <p class="meta">KOD SEKOLAH: XBA6019 | SESI PERSEKOLAHAN 2027</p>
           </div>
         </div>
 
         <div class="poster-body">
-          <div class="tag">POSTER KOD QR KEHADIRAN PdP (G-TEPAT)</div>
-          <h1>${escapeHtml(item.nama)}</h1>
+          <div class="tag ${item.isSukanRabu ? 'tag-kokum' : ''}">
+            ${item.isSukanRabu ? 'POSTER KOD QR KOKURIKULUM · HARI RABU (G-TEPAT)' : 'POSTER KOD QR KEHADIRAN PdP (G-TEPAT)'}
+          </div>
+          <h1 class="${item.isSukanRabu ? 'kokum-title' : ''}">${escapeHtml(item.nama)}</h1>
           ${
-            item.darjah || item.guru_kelas
-              ? `<p class="teacher-line">${
-                  item.darjah ? `TAHUN ${escapeHtml(item.darjah)} &bull; ` : ''
-                }GURU KELAS: ${escapeHtml((item.guru_kelas || '-').toUpperCase())}</p>`
-              : ''
+            item.isSukanRabu
+              ? `<p class="teacher-line">${escapeHtml(item.scheduleLine || 'SETIAP HARI RABU • JAM 07.00 – 08.00 PAGI (SLOT 1 & 2)')}</p>
+                 <p class="assistant-line">${escapeHtml(item.locationLine || 'LOKASI: TAPAK PERHIMPUNAN / PADANG • PdP BERMULA 08.00 PAGI')}</p>`
+              : `${
+                  item.darjah || item.guru_kelas
+                    ? `<p class="teacher-line">${
+                        item.darjah ? `TAHUN ${escapeHtml(item.darjah)} &bull; ` : ''
+                      }GURU KELAS: ${escapeHtml((item.guru_kelas || '-').toUpperCase())}</p>`
+                    : ''
+                }
+                ${
+                  item.pembantu_guru_kelas
+                    ? `<p class="assistant-line">PEMBANTU GURU KELAS: ${escapeHtml(item.pembantu_guru_kelas.toUpperCase())}</p>`
+                    : ''
+                }`
           }
-          ${
-            item.pembantu_guru_kelas
-              ? `<p class="assistant-line">PEMBANTU GURU KELAS: ${escapeHtml(item.pembantu_guru_kelas.toUpperCase())}</p>`
-              : ''
-          }
-          <div class="qr-frame">
+          <div class="qr-frame ${item.isSukanRabu ? 'qr-frame-kokum' : ''}">
             <img src="${item.qrDataUrl}" alt="QR ${escapeHtml(item.nama)}" />
             <div class="qr-payload">${escapeHtml(item.qrPayload)}</div>
           </div>
+          ${teachersGrid}
         </div>
 
         <div class="poster-footer">
-          <p class="instruction">ARAHAN: GURU MATA PELAJARAN DIKEHENDAKI MENGIMBAS KOD QR INI MENGGUNAKAN KAMERA TELEFON ATAU SISTEM G-TEPAT SEMASA MEMASUKI KELAS.</p>
+          <p class="instruction">${
+            item.isSukanRabu
+              ? 'ARAHAN: SEMUA GURU BERTANGGUNGJAWAB & BERTUGAS DIKEHENDAKI MENGIMBAS KOD QR INI PADA HARI RABU JAM 07.00 – 08.00 PAGI SEBELUM PdP W1 BERMULA JAM 08.00 PAGI.'
+              : 'ARAHAN: GURU MATA PELAJARAN DIKEHENDAKI MENGIMBAS KOD QR INI MENGGUNAKAN KAMERA TELEFON ATAU SISTEM G-TEPAT SEMASA MEMASUKI KELAS.'
+          }</p>
           <p class="stamp">Dicetak secara automatik oleh Sistem G-TEPAT SK KEPAWA 2027</p>
         </div>
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 
   return `<!DOCTYPE html>
   <html lang="ms">
   <head>
     <meta charset="utf-8" />
-    <title>Poster Kod QR Kelas SK KEPAWA 2027</title>
+    <title>Poster Kod QR SK KEPAWA 2027</title>
     <style>
       @page { size: A4 portrait; margin: 12mm; }
       * { box-sizing: border-box; }
@@ -99,7 +135,7 @@ const buildPosterPrintHtml = (
       .poster-page {
         border: 3px solid #0f172a;
         border-radius: 18px;
-        padding: 24px;
+        padding: 20px 22px;
         min-height: 262mm;
         display: flex;
         flex-direction: column;
@@ -113,45 +149,84 @@ const buildPosterPrintHtml = (
         justify-content: center;
         gap: 16px;
         border-bottom: 3px solid #0f172a;
-        padding-bottom: 14px;
+        padding-bottom: 12px;
       }
-      .logo-img { width: 64px; height: 64px; object-fit: contain; }
+      .logo-img { width: 60px; height: 60px; object-fit: contain; }
       .logo-badge {
-        width: 60px; height: 60px; border-radius: 14px;
+        width: 56px; height: 56px; border-radius: 14px;
         background: #0f172a; color: #fbbf24;
         display: flex; align-items: center; justify-content: center;
         font-weight: 900; font-size: 18px;
       }
       .school-info { text-align: left; }
-      .school-info h2 { margin: 0; font-size: 20px; font-weight: 900; }
-      .school-info p { margin: 2px 0 0; font-size: 12px; font-weight: 700; color: #334155; }
-      .school-info .meta { font-size: 11px; color: #475569; }
+      .school-info h2 { margin: 0; font-size: 19px; font-weight: 900; }
+      .school-info p { margin: 2px 0 0; font-size: 11px; font-weight: 700; color: #334155; }
+      .school-info .meta { font-size: 10.5px; color: #475569; }
       .tag {
         display: inline-block; background: #0f172a; color: #fff;
-        font-size: 12px; font-weight: 900; letter-spacing: 0.08em;
+        font-size: 11.5px; font-weight: 900; letter-spacing: 0.08em;
         padding: 6px 16px; border-radius: 8px;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
       }
-      .poster-body h1 { margin: 14px 0 4px; font-size: 46px; font-weight: 900; letter-spacing: -0.02em; }
-      .teacher-line { margin: 4px 0 0; font-size: 15px; font-weight: 800; color: #1e293b; }
-      .assistant-line { margin: 3px 0 0; font-size: 12px; font-weight: 700; color: #475569; }
+      .tag-kokum {
+        background: #065f46;
+        color: #fef3c7;
+        border: 2px solid #f59e0b;
+      }
+      .poster-body h1 { margin: 12px 0 4px; font-size: 44px; font-weight: 900; letter-spacing: -0.02em; }
+      .poster-body h1.kokum-title { font-size: 32px; margin: 10px 0 4px; color: #064e3b; }
+      .teacher-line { margin: 4px 0 0; font-size: 14px; font-weight: 800; color: #1e293b; }
+      .assistant-line { margin: 3px 0 0; font-size: 11.5px; font-weight: 700; color: #475569; }
       .qr-frame {
-        margin: 22px auto 0;
-        padding: 18px;
+        margin: 16px auto 0;
+        padding: 16px;
         border: 3px solid #0f172a;
-        border-radius: 22px;
+        border-radius: 20px;
         display: inline-block;
         background: #fff;
       }
-      .qr-frame img { width: 320px; height: 320px; display: block; margin: 0 auto; }
-      .qr-payload {
-        margin-top: 12px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 12px; font-weight: 800;
-        background: #f1f5f9; border: 1.5px solid #0f172a;
-        padding: 6px 12px; border-radius: 8px; word-break: break-all;
+      .qr-frame-kokum {
+        border-color: #065f46;
+        padding: 12px;
       }
-      .poster-footer { border-top: 3px solid #0f172a; padding-top: 12px; }
-      .poster-footer .instruction { margin: 0; font-size: 12px; font-weight: 800; }
+      .qr-frame img { width: 290px; height: 290px; display: block; margin: 0 auto; }
+      .qr-frame-kokum img { width: 235px; height: 235px; }
+      .qr-payload {
+        margin-top: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px; font-weight: 800;
+        background: #f1f5f9; border: 1.5px solid #0f172a;
+        padding: 5px 10px; border-radius: 8px; word-break: break-all;
+      }
+      .duty-box {
+        margin-top: 14px;
+        border: 2px solid #065f46;
+        border-radius: 12px;
+        padding: 10px 12px;
+        background: #ecfdf5;
+        text-align: left;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      }
+      .duty-title {
+        font-size: 10px;
+        font-weight: 900;
+        color: #064e3b;
+        margin-bottom: 6px;
+        text-align: center;
+        letter-spacing: 0.04em;
+      }
+      .duty-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 3px 12px;
+      }
+      .duty-item {
+        font-size: 9.5px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .poster-footer { border-top: 3px solid #0f172a; padding-top: 10px; }
+      .poster-footer .instruction { margin: 0; font-size: 11px; font-weight: 800; }
       .poster-footer .stamp { margin: 4px 0 0; font-size: 10px; color: #475569; font-weight: 600; }
     </style>
   </head>
@@ -161,6 +236,7 @@ const buildPosterPrintHtml = (
 
 export const QrView: React.FC<QrViewProps> = ({
   classes,
+  users,
   onOpenClassQrModal,
   onNavigateToScanner
 }) => {
@@ -171,19 +247,43 @@ export const QrView: React.FC<QrViewProps> = ({
   const [qrFormat, setQrFormat] = useState<'url' | 'code'>('url');
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [isPrintingAll, setIsPrintingAll] = useState(false);
+  const [showAllDutyTeachers, setShowAllDutyTeachers] = useState(false);
+
+  const activeDutyUsers = useMemo(() => {
+    const list = users && users.length > 0 ? users : StorageService.getUsers();
+    return list.length > 0 ? list : INITIAL_USERS;
+  }, [users]);
+
+  const dutyTeacherNames = useMemo(
+    () => activeDutyUsers.map((u) => u.nama),
+    [activeDutyUsers]
+  );
+
+  const getOrigin = () => {
+    let origin = window.location.origin;
+    // Never encode internal aistudio.google.com URL which triggers Google 403 error on phones
+    if (origin.includes('aistudio.google.com') || origin.includes('localhost')) {
+      origin = 'https://g-tepat.netlify.app';
+    }
+    return origin;
+  };
 
   // Generate payload based on format
   const getClassPayload = (cls: ClassItem) => {
     if (qrFormat === 'url') {
-      let origin = window.location.origin;
-      // Never encode internal aistudio.google.com URL which triggers Google 403 error on phones
-      if (origin.includes('aistudio.google.com') || origin.includes('localhost')) {
-        origin = 'https://g-tepat.netlify.app';
-      }
-      return `${origin}/?scan=${encodeURIComponent(cls.nama)}`;
+      return `${getOrigin()}/?scan=${encodeURIComponent(cls.nama)}`;
     }
     return cls.qr_code || ('SKK-2027-' + cls.nama.replace(/\s+/g, ''));
   };
+
+  const getSukanPayload = () => {
+    if (qrFormat === 'url') {
+      return `${getOrigin()}/?scan=${encodeURIComponent(SUKAN_RABU_QR_CONFIG.scanParam)}`;
+    }
+    return SUKAN_RABU_QR_CONFIG.qrCode;
+  };
+
+  const sukanPayload = getSukanPayload();
 
   // Filtered classes
   const filteredClasses = useMemo(() => {
@@ -207,7 +307,7 @@ export const QrView: React.FC<QrViewProps> = ({
       });
       const link = document.createElement('a');
       link.href = dataUrl;
-      link.download = `POSTER_KOD_QR_SK_KEPAWA_${className.replace(/\s+/g, '_')}_2027.png`;
+      link.download = `POSTER_KOD_QR_SK_KEPAWA_${className.replace(/[^A-Z0-9]+/gi, '_')}_2027.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -224,10 +324,46 @@ export const QrView: React.FC<QrViewProps> = ({
     setTimeout(() => setCopiedClass(null), 2000);
   };
 
+  const handlePrintSukanPoster = async () => {
+    setIsPrintingAll(true);
+    try {
+      const qrDataUrl = await QRCode.toDataURL(sukanPayload, {
+        width: 900,
+        margin: 2,
+        color: { dark: '#064e3b', light: '#ffffff' },
+        errorCorrectionLevel: 'H'
+      });
+      const html = buildPosterPrintHtml(
+        [
+          {
+            nama: SUKAN_RABU_QR_CONFIG.nama,
+            qrPayload: sukanPayload,
+            qrDataUrl,
+            isSukanRabu: true,
+            scheduleLine: `HARI RABU • MASA: 07.00 – 08.00 PAGI (SLOT 1 & 2)`,
+            locationLine: `LOKASI: ${SUKAN_RABU_QR_CONFIG.lokasi.toUpperCase()} • PdP BERMULA 08.00 PAGI`,
+            dutyTeachers: dutyTeacherNames
+          }
+        ],
+        StorageService.getCustomLogo()
+      );
+      printHtmlDocument(html);
+    } finally {
+      setIsPrintingAll(false);
+    }
+  };
+
   const handleTriggerPrintAll = async () => {
     setIsPrintingAll(true);
     try {
-      const posters = await Promise.all(
+      const sukanQrDataUrl = await QRCode.toDataURL(sukanPayload, {
+        width: 800,
+        margin: 2,
+        color: { dark: '#064e3b', light: '#ffffff' },
+        errorCorrectionLevel: 'H'
+      });
+
+      const classPosters: PosterPrintEntry[] = await Promise.all(
         classes.map(async (cls) => {
           const qrPayload = getClassPayload(cls);
           const qrDataUrl = await QRCode.toDataURL(qrPayload, {
@@ -246,6 +382,20 @@ export const QrView: React.FC<QrViewProps> = ({
           };
         })
       );
+
+      const posters: PosterPrintEntry[] = [
+        ...classPosters,
+        {
+          nama: SUKAN_RABU_QR_CONFIG.nama,
+          qrPayload: sukanPayload,
+          qrDataUrl: sukanQrDataUrl,
+          isSukanRabu: true,
+          scheduleLine: `HARI RABU • MASA: 07.00 – 08.00 PAGI (SLOT 1 & 2)`,
+          locationLine: `LOKASI: ${SUKAN_RABU_QR_CONFIG.lokasi.toUpperCase()} • PdP BERMULA 08.00 PAGI`,
+          dutyTeachers: dutyTeacherNames
+        }
+      ];
+
       const html = buildPosterPrintHtml(posters, StorageService.getCustomLogo());
       printHtmlDocument(html);
     } finally {
@@ -275,7 +425,7 @@ export const QrView: React.FC<QrViewProps> = ({
         doc.text('SEKOLAH KEBANGSAAN KEPAWA, BEAUFORT', 105, 28, { align: 'center' });
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-        doc.text('KOD SEKOLAH: XBA6022 | SESI PERSEKOLAHAN 2027', 105, 35, { align: 'center' });
+        doc.text('KOD SEKOLAH: XBA6019 | SESI PERSEKOLAHAN 2027', 105, 35, { align: 'center' });
         doc.setFontSize(11);
         doc.setFont('helvetica', 'bold');
         doc.text('POSTER KOD QR KEHADIRAN PdP (G-TEPAT)', 105, 50, { align: 'center' });
@@ -294,11 +444,59 @@ export const QrView: React.FC<QrViewProps> = ({
           maxWidth: 165
         });
       }
-      doc.save('POSTER_KOD_QR_SEMUA_KELAS_SK_KEPAWA_2027.pdf');
+
+      // Add Sukan & Permainan (Rabu) poster page
+      doc.addPage();
+      const sukanQrDataUrl = await QRCode.toDataURL(sukanPayload, {
+        width: 900,
+        margin: 2,
+        color: { dark: '#064e3b', light: '#ffffff' },
+        errorCorrectionLevel: 'H'
+      });
+      doc.setDrawColor(6, 95, 70);
+      doc.setLineWidth(1.1);
+      doc.roundedRect(12, 12, 186, 273, 4, 4, 'S');
+      doc.setFontSize(14);
+      doc.setFont('helvetica', 'bold');
+      doc.text('SEKOLAH KEBANGSAAN KEPAWA, BEAUFORT', 105, 25, { align: 'center' });
+      doc.setFontSize(9.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text('KOD SEKOLAH: XBA6019 | SESI PERSEKOLAHAN 2027', 105, 31, { align: 'center' });
+      doc.setFontSize(10.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text('POSTER KOD QR KOKURIKULUM · HARI RABU (G-TEPAT)', 105, 42, { align: 'center' });
+      doc.setFontSize(22);
+      doc.text('SUKAN & PERMAINAN (RABU)', 105, 54, { align: 'center' });
+      doc.setFontSize(10.5);
+      doc.text('MASA: SETIAP RABU 07.00 - 08.00 PAGI (SLOT 1 & 2) | TAPAK PERHIMPUNAN / PADANG', 105, 62, { align: 'center' });
+      doc.addImage(sukanQrDataUrl, 'PNG', 57.5, 68, 95, 95);
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(sukanPayload, 105, 170, { align: 'center', maxWidth: 165 });
+      doc.setFontSize(9.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`GURU BERTANGGUNGJAWAB & BERTUGAS: SEMUA GURU (${dutyTeacherNames.length} GURU)`, 105, 182, { align: 'center' });
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'normal');
+      dutyTeacherNames.forEach((teacher, idx) => {
+        const colX = idx % 2 === 0 ? 22 : 110;
+        const rowY = 191 + Math.floor(idx / 2) * 7.5;
+        doc.text(`${idx + 1}. ${teacher}`, colX, rowY);
+      });
+      doc.setFontSize(9.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Semua guru bertugas dikehendaki mengimbas kod QR ini setiap Rabu jam 07.00 - 08.00 pagi sebelum PdP bermula jam 08.00 pagi.', 105, 266, {
+        align: 'center',
+        maxWidth: 165
+      });
+
+      doc.save('POSTER_KOD_QR_SEMUA_KELAS_&_SUKAN_SK_KEPAWA_2027.pdf');
     } finally {
       setIsPrintingAll(false);
     }
   };
+
+  const totalPosterCount = classes.length + 1;
 
   return (
     <div className="space-y-6">
@@ -307,17 +505,17 @@ export const QrView: React.FC<QrViewProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-gold-400 text-slate-950 text-xs font-black uppercase tracking-wider">
-              PANEL KOD QR KELAS RASMI
+              PANEL KOD QR KELAS &amp; SUKAN RASMI
             </span>
             <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-black uppercase flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3 text-emerald-600" /> AKTIF (SESI 2027)
             </span>
           </div>
           <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-            Poster Kod QR Pintu Bilik Darjah
+            Poster Kod QR Pintu Bilik Darjah &amp; Sukan Rabu
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Jana, cetak poster bersaiz A4, atau muat turun fail PNG resolusi tinggi untuk ditampal di pintu bilik darjah bagi imbasan kehadiran guru PdP.
+            Jana, cetak poster bersaiz A4, atau muat turun fail PNG resolusi tinggi untuk kelas (1–6) serta sesi Sukan &amp; Permainan Rabu (7.00–8.00 pagi).
           </p>
         </div>
 
@@ -342,7 +540,7 @@ export const QrView: React.FC<QrViewProps> = ({
             title="Pratonton & Cetak Lembaran Poster Lengkap A4"
           >
             <Printer className="w-4 h-4 text-gold-400" />
-            <span>Cetak Semua Poster A4</span>
+            <span>Cetak Semua Poster A4 ({totalPosterCount})</span>
           </button>
         </div>
       </div>
@@ -416,6 +614,142 @@ export const QrView: React.FC<QrViewProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-kepawa-500"
             />
+          </div>
+        </div>
+      </div>
+
+      {/* DEDICATED SPECIAL QR CARD: SUKAN & PERMAINAN (HARI RABU 07:00 - 08:00 PAGI) */}
+      <div className="bg-gradient-to-br from-[#052e22] via-[#064e3b] to-[#1b0307] rounded-3xl border-2 border-amber-400/70 p-6 shadow-xl text-white">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {/* Left: Info & Duty Teachers List */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-3 py-1 rounded-full bg-amber-400 text-[#240509] text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow">
+                <Trophy className="w-3.5 h-3.5" /> KOD QR KHAS KOKURIKULUM RABU
+              </span>
+              <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 text-[10px] font-black uppercase flex items-center gap-1">
+                <Clock className="w-3 h-3" /> RABU • 07.00 – 08.00 PAGI
+              </span>
+              <span className="px-3 py-1 rounded-full bg-white/10 text-amber-200 border border-amber-400/30 text-[10px] font-black uppercase flex items-center gap-1">
+                <MapPin className="w-3 h-3 text-amber-300" /> {SUKAN_RABU_QR_CONFIG.lokasi}
+              </span>
+            </div>
+
+            <div>
+              <h3 className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight">
+                {SUKAN_RABU_QR_CONFIG.nama}
+              </h3>
+              <p className="text-xs text-emerald-100/90 mt-1 font-medium leading-relaxed">
+                {SUKAN_RABU_QR_CONFIG.subjek} (Slot 1 &amp; 2). Semua guru dikehendaki mengimbas kod QR ini semasa bertugas di padang / tapak perhimpunan sebelum PdP W1 bermula jam 8.00 pagi.
+              </p>
+            </div>
+
+            {/* Duty Teachers Roster Card */}
+            <div className="p-4 rounded-2xl bg-black/30 border border-emerald-400/30 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-black text-amber-300 uppercase">
+                  <Users className="w-4 h-4 text-emerald-300" />
+                  <span>Guru Bertanggungjawab &amp; Bertugas: Semua Guru ({dutyTeacherNames.length}/{dutyTeacherNames.length})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAllDutyTeachers((prev) => !prev)}
+                  className="text-[11px] font-bold text-emerald-200 hover:text-white underline cursor-pointer"
+                >
+                  {showAllDutyTeachers ? 'Ringkaskan Senarai' : 'Papar Semua 13 Nama'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(showAllDutyTeachers ? activeDutyUsers : activeDutyUsers.slice(0, 6)).map((u, idx) => (
+                  <span
+                    key={u.id}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-950/80 border border-emerald-500/30 text-[11px] font-bold text-emerald-100"
+                  >
+                    {idx + 1}. {u.nama}
+                  </span>
+                ))}
+                {!showAllDutyTeachers && activeDutyUsers.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDutyTeachers(true)}
+                    className="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/40 text-[11px] font-black text-amber-300 hover:bg-amber-400/30 cursor-pointer"
+                  >
+                    +{activeDutyUsers.length - 6} Guru Lain
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => onOpenClassQrModal(SUKAN_RABU_QR_CONFIG.nama, sukanPayload)}
+                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#240509] text-xs font-black transition flex items-center gap-1.5 shadow cursor-pointer"
+              >
+                <Eye className="w-4 h-4" />
+                <span>Poster Penuh</span>
+              </button>
+              <button
+                type="button"
+                disabled={isPrintingAll}
+                onClick={handlePrintSukanPoster}
+                className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-black transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Printer className="w-4 h-4 text-amber-300" />
+                <span>Cetak Poster A4</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadQr(SUKAN_RABU_QR_CONFIG.nama, sukanPayload)}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow"
+              >
+                {downloadingClass === SUKAN_RABU_QR_CONFIG.nama ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Disimpan</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    <span>Muat Turun PNG HD</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Live QR Preview */}
+          <div className="lg:col-span-5 flex flex-col items-center justify-center">
+            <div className="p-5 bg-white rounded-3xl border-4 border-amber-400 shadow-2xl text-center max-w-full">
+              <QrCodeRenderer
+                value={sukanPayload}
+                size={210}
+                fgColor="#064e3b"
+                className="mx-auto bg-white p-1 rounded-xl"
+              />
+              <button
+                type="button"
+                onClick={() => handleCopyPayload(sukanPayload, SUKAN_RABU_QR_CONFIG.nama)}
+                className="mt-3 text-[10px] font-mono text-slate-800 font-bold bg-emerald-50 py-1.5 px-3 rounded-lg border border-emerald-300 hover:bg-emerald-100 flex items-center justify-center gap-1.5 mx-auto transition max-w-[230px] truncate cursor-pointer"
+                title="Salin Kod QR Sukan & Permainan"
+              >
+                {copiedClass === SUKAN_RABU_QR_CONFIG.nama ? (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-700 flex-shrink-0" />
+                    <span className="text-emerald-800 font-bold">Tersalin!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3 text-emerald-700 flex-shrink-0" />
+                    <span className="truncate">{sukanPayload}</span>
+                  </>
+                )}
+              </button>
+              <p className="text-[10px] font-black text-emerald-900 mt-2 uppercase">
+                Imbasan Khas Rabu 7.00 – 8.00 Pagi
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -553,9 +887,9 @@ export const QrView: React.FC<QrViewProps> = ({
                   <Printer className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Cetak Semua Poster Kod QR Bilik Darjah</h3>
+                  <h3 className="text-base font-bold text-slate-900">Cetak Semua Poster Kod QR Bilik Darjah &amp; Sukan Rabu</h3>
                   <p className="text-xs text-slate-500">
-                    Format sedia cetak ({classes.length} poster bilik darjah - 1 poster bagi setiap halaman A4)
+                    Format sedia cetak ({totalPosterCount} poster: {classes.length} bilik darjah + 1 Sukan &amp; Permainan Rabu - 1 poster setiap halaman A4)
                   </p>
                 </div>
               </div>
@@ -611,7 +945,7 @@ export const QrView: React.FC<QrViewProps> = ({
                           </div>
                           <div className="text-left">
                             <h5 className="font-black text-sm text-slate-900 leading-tight">SK KEPAWA, BEAUFORT</h5>
-                            <p className="text-[10px] text-slate-600 font-bold">KOD SEKOLAH: XBA6022 | SESI 2027</p>
+                            <p className="text-[10px] text-slate-600 font-bold">KOD SEKOLAH: XBA6019 | SESI 2027</p>
                             <p className="text-[9px] text-gold-700 font-black tracking-widest">SISTEM G-TEPAT (KEHADIRAN PdP)</p>
                           </div>
                         </div>
@@ -648,6 +982,50 @@ export const QrView: React.FC<QrViewProps> = ({
                     </div>
                   );
                 })}
+
+                {/* Preview Card for Sukan & Permainan (Rabu) */}
+                <div className="bg-white border-2 border-emerald-800 rounded-3xl p-6 text-center shadow-lg relative flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-center gap-3 border-b-2 border-emerald-800 pb-3 mb-3">
+                      <div className="w-12 h-12">
+                        <SchoolLogo className="w-full h-full" />
+                      </div>
+                      <div className="text-left">
+                        <h5 className="font-black text-sm text-slate-900 leading-tight">SK KEPAWA, BEAUFORT</h5>
+                        <p className="text-[10px] text-slate-600 font-bold">KOD SEKOLAH: XBA6019 | SESI 2027</p>
+                        <p className="text-[9px] text-emerald-700 font-black tracking-widest">KOKURIKULUM RABU (07.00–08.00 PG)</p>
+                      </div>
+                    </div>
+
+                    <div className="my-2">
+                      <span className="px-3 py-1 bg-emerald-800 text-amber-200 text-xs font-black rounded-lg uppercase tracking-wider">
+                        RABU • 07.00 – 08.00 PAGI
+                      </span>
+                      <h2 className="text-2xl font-black text-emerald-950 mt-2 tracking-tight">
+                        {SUKAN_RABU_QR_CONFIG.nama}
+                      </h2>
+                      <p className="text-xs font-bold text-slate-700 mt-0.5">
+                        Guru Bertugas: <span className="font-black">Semua Guru ({dutyTeacherNames.length} Guru)</span>
+                      </p>
+                    </div>
+
+                    <div className="my-3 p-3 bg-emerald-50 border-2 border-emerald-800 rounded-2xl inline-block mx-auto max-w-full">
+                      <QrCodeRenderer
+                        value={sukanPayload}
+                        size={180}
+                        fgColor="#064e3b"
+                        className="mx-auto bg-white p-1 rounded-xl"
+                      />
+                      <div className="mt-2 text-[10px] font-mono font-bold text-slate-900 bg-white py-1 px-3 rounded-lg border border-emerald-300 truncate max-w-[240px]">
+                        {sukanPayload}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-emerald-200 text-[10px] text-emerald-900 font-semibold">
+                    Semua guru bertanggungjawab &amp; bertugas mengimbas QR ini setiap Rabu jam 07.00 – 08.00 pagi.
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -667,7 +1045,7 @@ export const QrView: React.FC<QrViewProps> = ({
                 className="px-4 py-2.5 bg-emerald-600 text-white font-black rounded-xl text-xs shadow-md hover:bg-emerald-700 transition flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-4 h-4" />
-                <span>Muat Turun PDF ({classes.length} Poster)</span>
+                <span>Muat Turun PDF ({totalPosterCount} Poster)</span>
               </button>
               <button
                 type="button"
@@ -676,7 +1054,7 @@ export const QrView: React.FC<QrViewProps> = ({
                 className="px-5 py-2.5 bg-slate-900 text-white font-black rounded-xl text-xs shadow-md hover:bg-slate-800 transition flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Printer className="w-4 h-4 text-gold-400" />
-                <span>Cetak Semua ({classes.length} Poster)</span>
+                <span>Cetak Semua ({totalPosterCount} Poster)</span>
               </button>
             </div>
           </div>
@@ -704,17 +1082,21 @@ export const ClassQrModal: React.FC<ClassQrModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isSukan = isSukanRabuTarget(className) || isSukanRabuTarget(qrPayload);
+  const dutyTeachers = StorageService.getUsers();
+  const teacherNames = (dutyTeachers.length > 0 ? dutyTeachers : INITIAL_USERS).map((u) => u.nama);
+
   const handleDownload = async () => {
     try {
       const dataUrl = await QRCode.toDataURL(qrPayload, {
         width: 1200,
         margin: 3,
-        color: { dark: '#0f172a', light: '#ffffff' },
+        color: { dark: isSukan ? '#064e3b' : '#0f172a', light: '#ffffff' },
         errorCorrectionLevel: 'H'
       });
       const link = document.createElement('a');
       link.href = dataUrl;
-      link.download = `POSTER_QR_${className.replace(/\s+/g, '_')}_SK_KEPAWA_2027.png`;
+      link.download = `POSTER_QR_${className.replace(/[^A-Z0-9]+/gi, '_')}_SK_KEPAWA_2027.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -729,24 +1111,42 @@ export const ClassQrModal: React.FC<ClassQrModalProps> = ({
       const qrDataUrl = await QRCode.toDataURL(qrPayload, {
         width: 900,
         margin: 2,
-        color: { dark: '#0f172a', light: '#ffffff' },
+        color: { dark: isSukan ? '#064e3b' : '#0f172a', light: '#ffffff' },
         errorCorrectionLevel: 'H'
       });
-      const clsMatch = StorageService.getClasses().find(c => c.nama === className);
-      const html = buildPosterPrintHtml(
-        [
-          {
-            nama: className,
-            darjah: clsMatch?.darjah,
-            guru_kelas: clsMatch?.guru_kelas,
-            pembantu_guru_kelas: clsMatch?.pembantu_guru_kelas,
-            qrPayload,
-            qrDataUrl
-          }
-        ],
-        StorageService.getCustomLogo()
-      );
-      printHtmlDocument(html);
+      if (isSukan) {
+        const html = buildPosterPrintHtml(
+          [
+            {
+              nama: SUKAN_RABU_QR_CONFIG.nama,
+              qrPayload,
+              qrDataUrl,
+              isSukanRabu: true,
+              scheduleLine: 'HARI RABU • MASA: 07.00 – 08.00 PAGI (SLOT 1 & 2)',
+              locationLine: `LOKASI: ${SUKAN_RABU_QR_CONFIG.lokasi.toUpperCase()} • PdP BERMULA 08.00 PAGI`,
+              dutyTeachers: teacherNames
+            }
+          ],
+          StorageService.getCustomLogo()
+        );
+        printHtmlDocument(html);
+      } else {
+        const clsMatch = StorageService.getClasses().find(c => c.nama === className);
+        const html = buildPosterPrintHtml(
+          [
+            {
+              nama: className,
+              darjah: clsMatch?.darjah,
+              guru_kelas: clsMatch?.guru_kelas,
+              pembantu_guru_kelas: clsMatch?.pembantu_guru_kelas,
+              qrPayload,
+              qrDataUrl
+            }
+          ],
+          StorageService.getCustomLogo()
+        );
+        printHtmlDocument(html);
+      }
     } finally {
       setIsPrinting(false);
     }
@@ -764,7 +1164,9 @@ export const ClassQrModal: React.FC<ClassQrModalProps> = ({
         <div className="flex justify-between items-center mb-3 pb-2 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="text-xs font-extrabold text-kepawa-700">SK KEPAWA - KOD QR KELAS</span>
+            <span className="text-xs font-extrabold text-kepawa-700">
+              {isSukan ? 'SK KEPAWA - KOD QR SUKAN RABU' : 'SK KEPAWA - KOD QR KELAS'}
+            </span>
           </div>
           <button
             type="button"
@@ -779,14 +1181,21 @@ export const ClassQrModal: React.FC<ClassQrModalProps> = ({
           <SchoolLogo className="w-full h-full" />
         </div>
 
-        <h3 className="text-3xl font-black text-slate-900 tracking-tight mb-0.5">{className}</h3>
-        <p className="text-xs text-slate-500 font-bold mb-3">SISTEM KEHADIRAN GURU PdP (G-TEPAT 2027)</p>
+        <h3 className={`font-black text-slate-900 tracking-tight mb-0.5 ${isSukan ? 'text-2xl text-emerald-950' : 'text-3xl'}`}>
+          {className}
+        </h3>
+        <p className="text-xs text-slate-500 font-bold mb-3">
+          {isSukan
+            ? 'RABU 07.00 – 08.00 PAGI • TAPAK PERHIMPUNAN / PADANG'
+            : 'SISTEM KEHADIRAN GURU PdP (G-TEPAT 2027)'}
+        </p>
 
         {/* High Resolution Display */}
-        <div className="p-6 bg-white border-2 border-slate-900 rounded-3xl inline-block shadow-xl my-1 max-w-full">
+        <div className={`p-6 bg-white border-2 rounded-3xl inline-block shadow-xl my-1 max-w-full ${isSukan ? 'border-emerald-800' : 'border-slate-900'}`}>
           <QrCodeRenderer
             value={qrPayload}
-            size={240}
+            size={230}
+            fgColor={isSukan ? '#064e3b' : '#0f172a'}
             className="mx-auto bg-white p-2 rounded-2xl"
           />
           <button
@@ -809,8 +1218,24 @@ export const ClassQrModal: React.FC<ClassQrModalProps> = ({
           </button>
         </div>
 
+        {isSukan && (
+          <div className="mt-3 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-left">
+            <div className="text-[10px] font-black text-emerald-900 uppercase mb-1.5 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Guru Bertanggungjawab &amp; Bertugas ({teacherNames.length} Guru):</span>
+            </div>
+            <div className="max-h-28 overflow-y-auto grid grid-cols-1 gap-0.5 text-[10px] font-bold text-slate-700">
+              {teacherNames.map((n, i) => (
+                <div key={n}>{i + 1}. {n}</div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <p className="text-xs text-amber-800 font-bold mt-3 bg-amber-50 py-2.5 px-3.5 rounded-xl border border-amber-200 leading-relaxed">
-          📱 <strong>Cara Imbas:</strong> Halakan kamera telefon pintar anda (kamera Samsung/iPhone/Lens) terus ke kod QR ini, atau gunakan menu <strong>"Imbas QR Kelas"</strong> dalam app.
+          📱 <strong>Cara Imbas:</strong> {isSukan
+            ? 'Semua guru bertugas mengimbas kod QR ini pada hari Rabu jam 7.00 – 8.00 pagi sebelum PdP W1 bermula jam 8.00 pagi.'
+            : <>Halakan kamera telefon pintar anda (kamera Samsung/iPhone/Lens) terus ke kod QR ini, atau gunakan menu <strong>"Imbas QR Kelas"</strong> dalam app.</>}
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -841,3 +1266,4 @@ export const ClassQrModal: React.FC<ClassQrModalProps> = ({
     </div>
   );
 };
+

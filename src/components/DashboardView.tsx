@@ -14,6 +14,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { SessionData, AttendanceRecord, ClassItem, SubjectItem } from '../types';
+import { getLocalDateString } from '../utils/attendanceTiming';
 
 interface DashboardViewProps {
   session: SessionData;
@@ -36,7 +37,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onRefresh,
   isRefreshing = false
 }) => {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateString();
   const todayRecords = records.filter(r => r.tarikh === today);
   const tepatCount = todayRecords.filter(r => r.status === 'TEPAT MASA').length;
   const accuracyRate = todayRecords.length > 0 ? Math.round((tepatCount / todayRecords.length) * 100) : 100;
@@ -51,7 +52,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="z-10">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-3 py-1 rounded-full text-xs font-black bg-[#1a0307] text-amber-300 border border-amber-500/45">
-              DASHBOARD &amp; LIVE MONITORING 2026
+              DASHBOARD &amp; LIVE MONITORING 2027
             </span>
             <span className="px-3 py-1 rounded-full text-[11px] font-black bg-emerald-900/70 text-emerald-300 border border-emerald-400/50 flex items-center gap-1.5 shadow-sm">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -274,8 +275,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="p-5 rounded-3xl bg-[#240509] border border-amber-500/40 shadow-md flex items-center justify-between">
           <div>
             <span className="text-xs font-bold text-amber-200/80 uppercase">Waktu Mula PdP</span>
-            <div className="text-xl font-black text-amber-400 mt-1">7.00 PAGI</div>
-            <div className="text-[10px] text-amber-100/75 mt-0.5 font-semibold">Zon Tepat Masa: 06:55 – 07:05 PG (±5 min)</div>
+            <div className="text-xl font-black text-amber-400 mt-1">7.00 PG / 8.00 PG</div>
+            <div className="text-[10px] text-amber-100/75 mt-0.5 font-semibold">Isnin–Selasa, Khamis–Jumaat: 7.00 PG • Rabu (Kokum 7.00 PG, PdP mula 8.00 PG)</div>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-[#3a0a12] border border-amber-500/40 text-amber-400 flex items-center justify-center text-xl">
             <Clock className="w-6 h-6" />

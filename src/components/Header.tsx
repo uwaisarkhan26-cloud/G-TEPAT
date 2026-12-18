@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calendar, Users, Printer, Shield, UserCheck, GraduationCap, ChevronDown, Check, Menu, Image as ImageIcon, RefreshCw, RotateCcw, Camera, Share2 } from 'lucide-react';
+import { Calendar, Users, Printer, Shield, UserCheck, GraduationCap, ChevronDown, Check, Menu, Image as ImageIcon, RefreshCw, RotateCcw, Camera, Share2, LogOut } from 'lucide-react';
 import { SessionData, User } from '../types';
 import { INITIAL_USERS } from '../data/initialData';
 import { SchoolLogo } from './SchoolLogo';
@@ -14,6 +14,7 @@ interface HeaderProps {
   onOpenScanner?: () => void;
   onOpenResetModal?: () => void;
   onOpenShareApp?: () => void;
+  onOpenLogout?: () => void;
   onSwitchUser?: (email: string) => void;
   onToggleMobileMenu?: () => void;
   onRefresh?: () => void;
@@ -30,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenScanner,
   onOpenResetModal,
   onOpenShareApp,
+  onOpenLogout,
   onSwitchUser,
   onToggleMobileMenu,
   onRefresh,
@@ -175,6 +177,58 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
 
                   <div className="space-y-1">
+                    {isAdminOrPk && onOpenLiveMonitoring && (
+                      <button
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenLiveMonitoring();
+                        }}
+                        className="sm:hidden w-full text-left px-3 py-2 rounded-xl text-amber-200 hover:bg-[#3a0a12] font-bold text-xs flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                        <span>Panel Monitoring Live</span>
+                      </button>
+                    )}
+
+                    {onOpenShareApp && (
+                      <button
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenShareApp();
+                        }}
+                        className="sm:hidden w-full text-left px-3 py-2 rounded-xl text-emerald-300 hover:bg-[#3a0a12] font-bold text-xs flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4 text-emerald-400" />
+                        <span>Pautan Guru (Telefon)</span>
+                      </button>
+                    )}
+
+                    {isAdminOrPk && onOpenPrintReport && (
+                      <button
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenPrintReport();
+                        }}
+                        className="sm:hidden w-full text-left px-3 py-2 rounded-xl text-amber-200 hover:bg-[#3a0a12] font-bold text-xs flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <Printer className="w-4 h-4 text-amber-400" />
+                        <span>Cetak Laporan Formal</span>
+                      </button>
+                    )}
+
+                    {isAdminOrPk && onOpenResetModal && (
+                      <button
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenResetModal();
+                        }}
+                        className="md:hidden w-full text-left px-3 py-2 rounded-xl text-amber-200 hover:bg-[#3a0a12] font-bold text-xs flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <RotateCcw className="w-4 h-4 text-amber-400" />
+                        <span>Reset Semula Sistem</span>
+                      </button>
+                    )}
+
                     <button
                       onClick={() => {
                         setIsDropdownOpen(false);
@@ -185,23 +239,49 @@ export const Header: React.FC<HeaderProps> = ({
                       <Users className="w-4 h-4 text-amber-400" />
                       <span>Senarai Akaun DELIMa KPM</span>
                     </button>
+
+                    {onOpenLogout && (
+                      <button
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenLogout();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-rose-300 hover:bg-rose-950/60 font-bold text-xs flex items-center gap-2 transition cursor-pointer border-t border-amber-500/20 mt-1 pt-2"
+                      >
+                        <LogOut className="w-4 h-4 text-rose-400" />
+                        <span>Log Keluar Sistem</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </>
             )}
           </div>
 
+          {/* Quick Log Keluar Button in Header */}
+          {onOpenLogout && (
+            <button
+              id="btn-header-log-keluar"
+              onClick={onOpenLogout}
+              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl bg-rose-900/90 hover:bg-rose-800 text-white border border-rose-500/50 text-xs font-black transition flex items-center gap-1.5 active:scale-95 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+              title="Log Keluar Sistem"
+            >
+              <LogOut className="w-3.5 h-3.5 text-rose-200" />
+              <span className="hidden md:inline">Log Keluar</span>
+            </button>
+          )}
+
           {/* Imbas QR Masuk Kelas Direct Button */}
           {onOpenScanner && (
             <button
               id="btn-header-scan-qr"
               onClick={onOpenScanner}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] border border-amber-200 text-xs font-black transition flex items-center gap-1.5 active:scale-95 shadow-md shadow-amber-500/20 cursor-pointer"
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] border border-amber-200 text-xs font-black transition flex items-center gap-1.5 active:scale-95 shadow-md shadow-amber-500/20 cursor-pointer whitespace-nowrap shrink-0"
               title="Buka Pengimbas Kod QR Pintu Kelas untuk Masuk Kelas"
             >
               <Camera className="w-3.5 h-3.5 text-[#240509]" />
               <span className="hidden sm:inline">Imbas QR Kelas</span>
-              <span className="sm:hidden text-[11px]">Imbas QR</span>
+              <span className="sm:hidden text-[11px]">Imbas</span>
             </button>
           )}
 
@@ -210,15 +290,15 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               id="btn-header-live-monitoring"
               onClick={onOpenLiveMonitoring}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/45 text-xs font-black transition flex items-center gap-1.5 active:scale-95 shadow-xs cursor-pointer"
+              className="hidden sm:flex px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/45 text-xs font-black transition items-center gap-1.5 active:scale-95 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
               title="Buka Panel Pemantauan Masa Nyata (Live Radar PdP)"
             >
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
               </span>
-              <span className="hidden sm:inline">Monitoring Live</span>
-              <span className="sm:hidden text-[11px]">Live</span>
+              <span className="hidden md:inline">Monitoring Live</span>
+              <span className="md:hidden text-[11px]">Live</span>
             </button>
           )}
 
@@ -227,12 +307,12 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               id="btn-header-share-app"
               onClick={onOpenShareApp}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-400/50 text-xs font-black transition flex items-center gap-1.5 active:scale-95 shadow-xs cursor-pointer"
+              className="flex px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-400/50 text-xs font-black transition items-center gap-1.5 active:scale-95 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
               title="Dapatkan Pautan Awam untuk Telefon Guru (Elak Ralat 403 AI Studio)"
             >
               <Share2 className="w-3.5 h-3.5 text-emerald-200" />
-              <span className="hidden sm:inline">Pautan Guru</span>
-              <span className="sm:hidden text-[11px]">Pautan</span>
+              <span className="hidden md:inline">Pautan Guru</span>
+              <span className="md:hidden text-[11px]">Pautan</span>
             </button>
           )}
 
@@ -242,7 +322,7 @@ export const Header: React.FC<HeaderProps> = ({
               id="btn-header-segar-semula"
               onClick={onRefresh}
               disabled={isRefreshing}
-              className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl text-xs font-black transition flex items-center gap-1.5 shadow-sm border cursor-pointer ${
+              className={`px-2 sm:px-3 py-1.5 sm:py-2 rounded-2xl text-xs font-black transition flex items-center gap-1.5 shadow-sm border cursor-pointer shrink-0 ${
                 isRefreshing
                   ? 'bg-amber-400/20 text-amber-200 border-amber-400/50'
                   : 'bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-200 border-amber-500/40 active:scale-95'
@@ -259,7 +339,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               id="btn-header-reset-semula"
               onClick={onOpenResetModal}
-              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/40 text-xs font-black transition flex items-center gap-1.5 active:scale-95 shadow-xs cursor-pointer"
+              className="hidden md:flex px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/40 text-xs font-black transition items-center gap-1.5 active:scale-95 shadow-xs cursor-pointer shrink-0"
               title="Pusat Kawalan Reset Semula Sistem G-TEPAT (Jadual, Rekod Kehadiran, Kata Laluan)"
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
@@ -271,7 +351,7 @@ export const Header: React.FC<HeaderProps> = ({
           {isAdminOrPk && onOpenLogoManager && (
             <button
               onClick={onOpenLogoManager}
-              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-200 border border-amber-500/35 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+              className="hidden lg:flex px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-200 border border-amber-500/35 text-xs font-bold transition items-center gap-1.5 cursor-pointer shrink-0"
               title="Pengurusan & Muat Naik Logo Sekolah"
             >
               <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
@@ -283,11 +363,11 @@ export const Header: React.FC<HeaderProps> = ({
           {isAdminOrPk && onOpenPrintReport && (
             <button
               onClick={onOpenPrintReport}
-              className="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] border border-amber-200 text-xs font-black shadow-md shadow-amber-500/20 transition flex items-center gap-1.5 cursor-pointer"
+              className="hidden sm:flex px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] border border-amber-200 text-xs font-black shadow-md shadow-amber-500/20 transition items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5 text-[#240509]" />
-              <span className="hidden sm:inline">Cetak Laporan</span>
-              <span className="sm:hidden">Cetak</span>
+              <span className="hidden md:inline">Cetak Laporan</span>
+              <span className="md:hidden">Cetak</span>
             </button>
           )}
 

@@ -71,44 +71,15 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
           </div>
         </div>
 
-        {/* Primary Link 1: Netlify */}
-        <div className="p-4 rounded-2xl bg-[#180306] border border-amber-500/35 space-y-2">
+        {/* Primary Link 1: Cloud Run Shared Preview (Live Immediately) */}
+        <div className="p-4 rounded-2xl bg-[#180306] border border-emerald-400/50 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-black text-white flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Pautan Utama (Netlify)</span>
+              <span>Pautan Awam Utama (Terus Aktif)</span>
             </span>
             <span className="px-2 py-0.5 bg-emerald-700 text-white text-[10px] font-bold rounded-full">
               Disyorkan
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              readOnly
-              value={netlifyUrl}
-              className="flex-1 bg-[#fffdf7] border border-amber-500/50 rounded-xl px-3 py-2 text-xs font-mono text-[#240509] font-semibold focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => handleCopy(netlifyUrl, 'Netlify')}
-              className="px-3.5 py-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] font-black text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              {copiedType === 'Netlify' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedType === 'Netlify' ? 'Disalin' : 'Salin'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Primary Link 2: Cloud Run Shared Preview */}
-        <div className="p-4 rounded-2xl bg-[#180306] border border-amber-500/35 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-black text-white flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-400" />
-              <span>Pautan Sandaran (Awan Cloud Run)</span>
-            </span>
-            <span className="px-2 py-0.5 bg-[#3a0a12] text-amber-300 border border-amber-500/40 text-[10px] font-bold rounded-full">
-              Pilihan Kedua
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -121,10 +92,39 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
             <button
               type="button"
               onClick={() => handleCopy(sharedCloudUrl, 'Awan')}
+              className="px-3.5 py-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] font-black text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              {copiedType === 'Awan' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedType === 'Awan' ? 'Disalin' : 'Salin'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Link 2: Netlify (If deployed to Netlify) */}
+        <div className="p-4 rounded-2xl bg-[#180306] border border-amber-500/35 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-black text-white flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-400" />
+              <span>Pautan Netlify (Jika Diterbitkan ke Netlify)</span>
+            </span>
+            <span className="px-2 py-0.5 bg-[#3a0a12] text-amber-300 border border-amber-500/40 text-[10px] font-bold rounded-full">
+              Pilihan Kedua
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={netlifyUrl}
+              className="flex-1 bg-[#fffdf7] border border-amber-500/50 rounded-xl px-3 py-2 text-xs font-mono text-[#240509] font-semibold focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => handleCopy(netlifyUrl, 'Netlify')}
               className="px-3.5 py-2 bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/50 font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
             >
-              {copiedType === 'Awan' ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedType === 'Awan' ? 'Disalin' : 'Salin'}</span>
+              {copiedType === 'Netlify' ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedType === 'Netlify' ? 'Disalin' : 'Salin'}</span>
             </button>
           </div>
         </div>
@@ -134,7 +134,7 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              const msg = `*SISTEM KEHADIRAN G-TEPAT SK KEPAWA 2026*\n\nSila buka pautan rasmi di bawah pada pelayar telefon anda untuk imbasan kehadiran PdP bilik darjah:\n👉 ${netlifyUrl}\n\n*Akses Pantas Skrin Utama (PWA):*\n- Tekan butang *"Pasang ke Skrin Utama"* atau *"Add to Home Screen"* supaya boleh dibuka terus dari skrin utama telefon (kekal berfungsi walaupun internet lemah).\n\n*Log Masuk Guru:*\n- Gunakan ID DELIMa masing-masing (@moe-dl.edu.my)\n- Kata laluan sementara: XBA6019`;
+              const msg = `*SISTEM KEHADIRAN G-TEPAT SK KEPAWA 2027*\n\nSila buka pautan rasmi di bawah pada pelayar telefon anda untuk imbasan kehadiran PdP bilik darjah:\n👉 ${sharedCloudUrl}\n\n*Akses Pantas Skrin Utama (PWA):*\n- Tekan butang *"Pasang ke Skrin Utama"* atau *"Add to Home Screen"* supaya boleh dibuka terus dari skrin utama telefon (kekal berfungsi walaupun internet lemah).\n\n*Log Masuk Guru:*\n- Gunakan ID DELIMa masing-masing (@moe-dl.edu.my)\n- Kata laluan sementara: XBA6019`;
               navigator.clipboard.writeText(msg);
               onShowToast('Mesej makluman WhatsApp berjaya disalin!', 'success');
             }}

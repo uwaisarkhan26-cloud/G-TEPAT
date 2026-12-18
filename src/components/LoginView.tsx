@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { SchoolLogo } from './SchoolLogo';
 import { PwaInstallBanner } from './PwaInstallBanner';
-import { INITIAL_USERS } from '../data/initialData';
+import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG } from '../data/initialData';
 import { User } from '../types';
 
 interface LoginViewProps {
@@ -62,7 +62,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [activePanel, setActivePanel] = useState<'admin' | 'guru'>('guru');
 
   // Admin Panel states
-  const [adminIdentifier, setAdminIdentifier] = useState('g-66232912@moe-dl.edu.my');
+  const [adminIdentifier, setAdminIdentifier] = useState('g-77263791@moe-dl.edu.my');
   const [adminPassword, setAdminPassword] = useState('');
   const [showAdminPassword, setShowAdminPassword] = useState(false);
 
@@ -83,22 +83,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     return activeUsers.filter(u => 
       u.role === 'admin' || 
       u.role === 'pentadbir' || 
-      u.role === 'penyelaras' ||
-      u.email.includes('66232912') ||
-      u.email.includes('84232913') ||
-      u.email.includes('54232922')
-    );
-  }, [activeUsers]);
-
-  // Other users / Guru (10 teachers)
-  const otherUsers = useMemo(() => {
-    return activeUsers.filter(u => 
-      u.role !== 'admin' && 
-      u.role !== 'pentadbir' && 
-      u.role !== 'penyelaras' &&
-      !u.email.includes('66232912') &&
-      !u.email.includes('84232913') &&
-      !u.email.includes('54232922')
+      u.role === 'penyelaras'
     );
   }, [activeUsers]);
 
@@ -107,8 +92,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
     if (e) e.preventDefault();
     setIsLoading(true);
 
-    const targetEmail = (adminIdentifier || '').trim() || 'g-66232912@moe-dl.edu.my';
-    const targetPass = (adminPassword || '').trim() || 'XBA6019';
+    const targetEmail = (adminIdentifier || '').trim() || 'g-77263791@moe-dl.edu.my';
+    const targetPass = (adminPassword || '').trim();
+    if (!targetPass) {
+      setIsLoading(false);
+      onShowToast('Sila masukkan kata laluan pentadbir.', 'warning');
+      return;
+    }
 
     const res = await onLogin(targetEmail, targetPass, rememberMe, targetPass, 'admin');
     setIsLoading(false);
@@ -127,7 +117,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     const targetEmail = (guruIdentifier || '').trim();
     if (!targetEmail) {
       setIsLoading(false);
-      onShowToast('Sila pilih nama anda dari senarai atau masukkan ID DELIMa.', 'warning');
+      onShowToast('Sila masukkan ID DELIMa atau emel anda.', 'warning');
       return;
     }
 
@@ -149,7 +139,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-[#8f1028]/30 rounded-full blur-3xl pointer-events-none"></div>
 
       {/* Top action bar */}
-      <div className="w-full max-w-xl flex items-center justify-between gap-1.5 mb-3 z-20 px-1">
+      <div className="w-full max-w-xl flex flex-wrap items-center justify-between gap-2 mb-3 z-20 px-1">
         <div className="flex items-center gap-1.5">
           {onOpenLogoManager && (
             <button
@@ -174,7 +164,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setIsLoginScannerOpen(true)}
@@ -225,7 +215,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <span>STATUS: SISTEM AKTIF SEPENUHNYA (100% OPERASIONAL)</span>
               </span>
               <span className="text-[10px] text-amber-100/85 font-medium block">
-                Akses dibuka untuk semua 13 Guru &amp; Pentadbir SK Kepawa Sesi 2026
+                Akses dibuka untuk semua 13 Guru &amp; Pentadbir SK Kepawa Sesi 2027
               </span>
             </div>
           </div>
@@ -260,7 +250,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">SK KEPAWA BEAUFORT</h1>
           <div className="mt-1 flex items-center justify-center gap-1.5">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-[#240509]">
-              G-TEPAT 2026
+              G-TEPAT 2027
             </span>
             <span className="text-[11px] font-semibold text-amber-100/80">Kod Sekolah: XBA6019</span>
           </div>
@@ -280,7 +270,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 IMBASAN KOD QR DIKESAN: KELAS {pendingScanClass}
               </h4>
               <p className="text-[10px] text-amber-100/90 mt-0.5 font-medium">
-                Sila pilih akaun anda di bawah untuk mengesahkan dan merekod kehadiran PdP kelas ini secara automatik.
+                Sila masukkan ID DELIMa dan log masuk di bawah untuk mengesahkan serta merekod kehadiran PdP kelas ini secara automatik.
               </p>
             </div>
           </div>
@@ -352,7 +342,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       type="text"
                       value={adminIdentifier}
                       onChange={(e) => setAdminIdentifier(e.target.value)}
-                      placeholder="g-66232912@moe-dl.edu.my atau nama..."
+                      placeholder="g-77263791@moe-dl.edu.my atau nama..."
                       className="w-full px-3.5 py-2.5 bg-[#fffdf7] border-2 border-amber-500/60 rounded-xl text-xs font-semibold text-[#240509] focus:outline-none focus:ring-2 focus:ring-amber-400 transition"
                       required
                     />
@@ -372,8 +362,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       type={showAdminPassword ? 'text' : 'password'}
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="Masukkan kata laluan..."
+                      placeholder="Masukkan kata laluan pentadbir..."
                       className="w-full px-3.5 py-2.5 pr-10 bg-[#fffdf7] border-2 border-amber-500/60 rounded-xl text-xs font-mono font-semibold text-[#240509] focus:outline-none focus:ring-2 focus:ring-amber-400 transition"
+                      required
                     />
                     <button
                       type="button"
@@ -433,31 +424,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <div className="space-y-4 animate-fade-in">
               {/* Clean Standard Guru Login Form */}
               <form onSubmit={handleGuruSubmit} className="space-y-3.5 bg-[#1a0307] p-4 rounded-2xl border border-amber-500/35">
-                {/* Teacher Dropdown Field */}
+                {/* Teacher ID/Email Input Field */}
                 <div>
                   <label className="block text-[11px] font-black uppercase tracking-wider text-amber-200 mb-1 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <GraduationCap className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Pilih Nama Guru</span>
+                      <span>ID DELIMa / Emel Guru</span>
                     </span>
                     <span className="text-[10px] text-amber-400 font-bold lowercase">
                       @moe-dl.edu.my
                     </span>
                   </label>
-                  
-                  {/* Quick Select Dropdown */}
-                  <select
+                  <input
+                    type="text"
                     value={guruIdentifier}
                     onChange={(e) => setGuruIdentifier(e.target.value)}
+                    placeholder="Masukkan ID DELIMa atau emel anda..."
                     className="w-full px-3.5 py-2.5 bg-[#fffdf7] border-2 border-amber-500/60 rounded-xl text-xs font-semibold text-[#240509] focus:outline-none focus:ring-2 focus:ring-amber-400 transition"
-                  >
-                    <option value="">-- Pilih Nama Guru Dari Senarai --</option>
-                    {otherUsers.map((teacher, idx) => (
-                      <option key={teacher.id} value={teacher.email}>
-                        {idx + 1}. {teacher.nama} ({teacher.username})
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 {/* Password Field */}
@@ -581,7 +565,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 { name: '3 UNGU', year: 3, teacher: 'Normawati binti Ismail' },
                 { name: '4 HIJAU', year: 4, teacher: 'Rohidah @ Noridah', highlight: '⭐ Mohamad Riman' },
                 { name: '5 KUNING', year: 5, teacher: 'Dayang Sabariah', highlight: '⭐ Mohamad Aiman' },
-                { name: '6 MERAH', year: 6, teacher: 'Siti Fairuz / GB' }
+                { name: '6 MERAH', year: 6, teacher: 'Norliana E Binti Musnin' }
               ].map(cls => (
                 <button
                   key={cls.name}
@@ -591,7 +575,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       onSetPendingScanClass(cls.name);
                     }
                     setIsLoginScannerOpen(false);
-                    onShowToast(`Kod QR Pintu Kelas ${cls.name} dikesan! Sila pilih akaun anda di bawah untuk mengesahkan kehadiran.`, 'success');
+                    onShowToast(`Kod QR Pintu Kelas ${cls.name} dikesan! Sila masukkan ID DELIMa dan log masuk untuk mengesahkan kehadiran.`, 'success');
                   }}
                   className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${
                     cls.highlight
@@ -614,6 +598,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onSetPendingScanClass) {
+                  onSetPendingScanClass(SUKAN_RABU_QR_CONFIG.nama);
+                }
+                setIsLoginScannerOpen(false);
+                onShowToast(`Kod QR Sukan & Permainan (Rabu 7.00–8.00 PG) dikesan! Sila log masuk untuk mengesahkan tugas anda.`, 'success');
+              }}
+              className="w-full p-3 rounded-2xl border-2 border-emerald-400/60 bg-emerald-950/70 hover:bg-emerald-900/80 text-left transition flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <div>
+                <div className="font-black text-amber-300 text-xs">{SUKAN_RABU_QR_CONFIG.nama}</div>
+                <div className="text-[10px] text-emerald-200 font-semibold mt-0.5">
+                  Rabu 07.00 – 08.00 Pagi • Semua Guru Bertanggungjawab &amp; Bertugas
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded bg-amber-400 text-[#240509] text-[9px] font-black shrink-0">
+                KOKUM
+              </span>
+            </button>
           </div>
         </div>
       )}

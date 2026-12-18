@@ -24,7 +24,7 @@ export const TestAccountsModal: React.FC<TestAccountsModalProps> = ({
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900">Senarai Pengguna DELIMa SK Kepawa (2026)</h3>
+              <h3 className="text-base font-extrabold text-slate-900">Senarai Pengguna DELIMa SK Kepawa (2027)</h3>
               <p className="text-xs text-slate-500">Klik mana-mana akaun guru untuk log masuk atau auto-fill borang.</p>
             </div>
           </div>
@@ -50,11 +50,14 @@ export const TestAccountsModal: React.FC<TestAccountsModalProps> = ({
                   ? 'bg-teal-50/70 border-teal-200 hover:border-teal-400'
                   : 'bg-slate-50 border-slate-200 hover:border-blue-400';
 
+            const isAdminRole = isGb || isPk || isPenyelaras;
+            const roleDefaultPass = isAdminRole ? '#2027' : 'XBA6019';
+
             return (
               <div
                 key={user.id}
                 onClick={() => {
-                  onSelectAccount(user.email, 'XBA6019');
+                  onSelectAccount(user.email, roleDefaultPass);
                   onClose();
                 }}
                 className={`p-3.5 rounded-2xl border transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 group ${bgClass}`}
@@ -80,7 +83,7 @@ export const TestAccountsModal: React.FC<TestAccountsModalProps> = ({
                     {idx + 1}. {user.nama}
                   </div>
                   <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                    {user.email} | Pass Sementara: <code className="bg-white px-1.5 py-0.5 rounded border font-bold text-slate-800">XBA6019</code>
+                    {user.email} | Kata Laluan: <code className="bg-white px-1.5 py-0.5 rounded border font-bold text-slate-800">{roleDefaultPass}</code>
                   </div>
                 </div>
 

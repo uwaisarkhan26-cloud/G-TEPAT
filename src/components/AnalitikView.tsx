@@ -41,7 +41,7 @@ export const AnalitikView: React.FC<AnalitikViewProps> = ({
             </span>
             <h3 className="text-xl font-extrabold text-slate-900">Analitik & Visualisasi Kehadiran</h3>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">Statistik ketepatan masa PdP guru SK Kepawa bagi tahun 2026.</p>
+          <p className="text-xs text-slate-500 mt-0.5">Statistik ketepatan masa PdP guru SK Kepawa bagi tahun 2027.</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -103,7 +103,7 @@ export const AnalitikView: React.FC<AnalitikViewProps> = ({
             <div className="flex items-center gap-2 text-xs font-black uppercase text-gold-600 mb-2">
               <TrendingUp className="w-4 h-4" /> Impak & Penilaian Program
             </div>
-            <h4 className="text-lg font-black text-slate-900 mb-3">Penilaian Sistem G-TEPAT 2026</h4>
+            <h4 className="text-lg font-black text-slate-900 mb-3">Penilaian Sistem G-TEPAT 2027</h4>
             <p className="text-xs text-slate-600 leading-relaxed">
               Pelaksanaan imbasan QR Kod Bilik Darjah membolehkan pentadbir SK KEPAWA memantau ketepatan masa guru masuk ke kelas secara langsung. Ini meningkatkan masa instruksional (MMI) dan pembelajaran bermakna untuk murid.
             </p>

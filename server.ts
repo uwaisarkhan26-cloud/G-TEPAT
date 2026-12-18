@@ -65,9 +65,16 @@ function loadCloudData(): CloudData {
   }
 
   // Ensure ALL master tables are pre-populated with authoritative SK Kepawa dataset
-  const users = (Array.isArray(data.users) && data.users.length > 0)
+  const rawUsers = (Array.isArray(data.users) && data.users.length > 0)
     ? data.users
     : INITIAL_USERS;
+  const users = rawUsers.map((u: any) => {
+    const isAdminRole = u?.role === 'admin' || u?.role === 'pentadbir' || u?.role === 'penyelaras';
+    if (isAdminRole && (!u.password_hash || u.password_hash === 'XBA6019' || u.password_hash === 'Guru#2026!')) {
+      return { ...u, password_hash: '#2027' };
+    }
+    return u;
+  });
 
   const classes = (Array.isArray(data.classes) && data.classes.length > 0)
     ? data.classes
@@ -92,6 +99,7 @@ function loadCloudData(): CloudData {
         ...INITIAL_SETTINGS,
         ...data.settings,
         ...(needsTimetableMigration ? { tahun_sesi: '2027' } : {}),
+        kod_sekolah: (!data.settings.kod_sekolah || data.settings.kod_sekolah === 'XBA0012') ? 'XBA6019' : data.settings.kod_sekolah,
         sistem_aktif: true
       }
     : INITIAL_SETTINGS;
@@ -221,7 +229,13 @@ app.post('/api/sync', (req, res) => {
     }
 
     if (Array.isArray(users) && users.length > 0) {
-      cloudCache.users = users;
+      cloudCache.users = users.map((u: any) => {
+        const isAdminRole = u?.role === 'admin' || u?.role === 'pentadbir' || u?.role === 'penyelaras';
+        if (isAdminRole && (!u.password_hash || u.password_hash === 'XBA6019' || u.password_hash === 'Guru#2026!')) {
+          return { ...u, password_hash: '#2027' };
+        }
+        return u;
+      });
     }
     if (Array.isArray(classes) && classes.length > 0) {
       cloudCache.classes = classes;
@@ -238,9 +252,11 @@ app.post('/api/sync', (req, res) => {
       cloudCache.students = students;
     }
     if (settings) {
+      const nextKod = (!settings.kod_sekolah || settings.kod_sekolah === 'XBA0012') ? 'XBA6019' : settings.kod_sekolah;
       cloudCache.settings = {
         ...cloudCache.settings,
         ...settings,
+        kod_sekolah: nextKod,
         tahun_sesi: timetableVersion === TIMETABLE_SCHEMA_VERSION ? (settings.tahun_sesi || '2027') : '2027',
         sistem_aktif: true
       };

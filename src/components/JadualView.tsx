@@ -57,7 +57,6 @@ export const JadualView: React.FC<JadualViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Official Schedule filters
-  const [officialScope, setOfficialScope] = useState<'all' | 'core'>('all');
   const [officialClassFilter, setOfficialClassFilter] = useState<string>('all');
   const [officialDayFilter, setOfficialDayFilter] = useState<string>('all');
 
@@ -265,7 +264,6 @@ export const JadualView: React.FC<JadualViewProps> = ({
               const rows =
                 viewMode === 'official'
                   ? OFFICIAL_MASTER_SCHEDULE.filter(item => {
-                      if (officialScope === 'core' && !item.isCoreItem) return false;
                       if (officialClassFilter !== 'all' && item.kelas !== officialClassFilter) return false;
                       if (officialDayFilter !== 'all' && item.hari !== officialDayFilter) return false;
                       return true;
@@ -550,7 +548,6 @@ export const JadualView: React.FC<JadualViewProps> = ({
           ========================================================= */}
       {viewMode === 'official' && (() => {
         const displayedOfficialSchedule = OFFICIAL_MASTER_SCHEDULE.filter(item => {
-          if (officialScope === 'core' && !item.isCoreItem) return false;
           if (officialClassFilter !== 'all' && item.kelas !== officialClassFilter) return false;
           if (officialDayFilter !== 'all' && item.hari !== officialDayFilter) return false;
           if (searchQuery) {
@@ -611,24 +608,9 @@ export const JadualView: React.FC<JadualViewProps> = ({
 
             {/* Scope & Class Filter Bar */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200 text-xs">
-              {/* Scope toggle: All Sessions vs 10 Core */}
-              <div className="flex items-center gap-1.5 bg-slate-200/80 p-1 rounded-xl font-bold">
-                <button
-                  onClick={() => setOfficialScope('all')}
-                  className={`px-3 py-1 rounded-lg transition ${
-                    officialScope === 'all' ? 'bg-white shadow text-slate-900 font-black' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Semua Sesi Tahun 1 - 6 ({OFFICIAL_MASTER_SCHEDULE.length})
-                </button>
-                <button
-                  onClick={() => setOfficialScope('core')}
-                  className={`px-3 py-1 rounded-lg transition ${
-                    officialScope === 'core' ? 'bg-white shadow text-amber-900 font-black' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  ⭐ 10 Sesi Induk Teras
-                </button>
+              {/* Siri 1/2027 Badge */}
+              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 font-black text-slate-900 shadow-xs shrink-0">
+                <span>Siri 1/2027 &bull; Tahun 1 - 6 ({OFFICIAL_MASTER_SCHEDULE.length} Sesi)</span>
               </div>
 
               {/* Class Chips Filter */}

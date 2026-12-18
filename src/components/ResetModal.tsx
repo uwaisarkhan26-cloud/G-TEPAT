@@ -79,7 +79,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
     setIsProcessing(true);
     try {
       StorageService.resetAllPasswordsToDefault();
-      onShowToast('Semua kata laluan akaun guru & pentadbir telah di-reset kepada "Guru#2026!"', 'success');
+      onShowToast('Kata laluan berjaya di-reset (Pentadbir: "#2027", Guru: "XBA6019").', 'success');
       onRefresh(true);
       handleClose();
     } catch {
@@ -308,7 +308,7 @@ export const ResetModal: React.FC<ResetModalProps> = ({
                 </span>
               </div>
               <p className="text-slate-500 text-[11px] mt-1 leading-relaxed">
-                Tetapkan semula kata laluan semua akaun guru dan pentadbir kepada kata laluan piawai rasmi: <code className="bg-slate-100 px-1 py-0.5 rounded font-bold text-slate-800">Guru#2026!</code>
+                Tetapkan semula kata laluan piawai (Pentadbir: <code className="bg-slate-100 px-1 py-0.5 rounded font-bold text-slate-800">#2027</code>, Guru: <code className="bg-slate-100 px-1 py-0.5 rounded font-bold text-slate-800">XBA6019</code>).
               </p>
               {selectedOption === 'passwords' && (
                 <div className="mt-3 pt-3 border-t border-blue-200/60 flex items-center justify-between">

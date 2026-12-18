@@ -18,9 +18,9 @@ import {
   SystemSettings, 
   SessionData 
 } from './types';
-import { StorageService } from './services/storageService';
-import { INITIAL_USERS } from './data/initialData';
-import { evaluateScanTiming } from './utils/attendanceTiming';
+import { StorageService, stripTeacherTitle } from './services/storageService';
+import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from './data/initialData';
+import { evaluateScanTiming, getLocalDateString } from './utils/attendanceTiming';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { ToastContainer, ToastMessage } from './components/Toast';
@@ -195,15 +195,20 @@ export default function App() {
       const scanTarget = urlParams.get('scan') || urlParams.get('kelas') || urlParams.get('class') || urlParams.get('qr') || urlParams.get('code');
       if (scanTarget) {
         const cleanTarget = decodeURIComponent(scanTarget).trim();
-        // Match with known classes
-        const matched = StorageService.getClasses().find(c => 
-          c.nama.toUpperCase() === cleanTarget.toUpperCase() ||
-          cleanTarget.toUpperCase().includes(c.nama.toUpperCase().replace(/\s+/g, '')) ||
-          cleanTarget.toUpperCase().includes(c.nama.toUpperCase())
-        );
-        const resolvedName = matched ? matched.nama : cleanTarget;
-        setPendingScanClass(resolvedName);
-        showToast(`Imbasan Kod QR dikesan bagi Kelas ${resolvedName}! Sila log masuk untuk merekod kehadiran.`, 'info');
+        if (isSukanRabuTarget(cleanTarget)) {
+          setPendingScanClass(SUKAN_RABU_QR_CONFIG.nama);
+          showToast(`Imbasan Kod QR Sukan & Permainan (Rabu 7.00–8.00 PG) dikesan! Sila log masuk untuk mengesahkan kehadiran bertugas.`, 'info');
+        } else {
+          // Match with known classes
+          const matched = StorageService.getClasses().find(c => 
+            c.nama.toUpperCase() === cleanTarget.toUpperCase() ||
+            cleanTarget.toUpperCase().includes(c.nama.toUpperCase().replace(/\s+/g, '')) ||
+            cleanTarget.toUpperCase().includes(c.nama.toUpperCase())
+          );
+          const resolvedName = matched ? matched.nama : cleanTarget;
+          setPendingScanClass(resolvedName);
+          showToast(`Imbasan Kod QR dikesan bagi Kelas ${resolvedName}! Sila log masuk untuk merekod kehadiran.`, 'info');
+        }
       }
     } catch (e) {
       console.warn('URL param parse error:', e);
@@ -280,30 +285,45 @@ export default function App() {
       };
     }
 
-    // Passcode check: Only if attempting Admin access with an admin account and a custom passcode is active
-    if (portalType === 'admin' && (user.role === 'admin' || user.role === 'pentadbir' || user.role === 'penyelaras')) {
+    const isTargetAdmin = user.role === 'admin' || user.role === 'pentadbir' || user.role === 'penyelaras';
+    const currentPass = user.password_hash || StorageService.getUserPassword(user.id) || (isTargetAdmin ? '#2027' : 'XBA6019');
+
+    const isPassValid = isTargetAdmin || portalType === 'admin'
+      ? (
+          rawPass.length > 0 && (
+            rawPass === currentPass ||
+            rawPass === currentPass.trim() ||
+            rawPass === '#2027'
+          )
+        )
+      : (
+          !rawPass ||
+          rawPass === currentPass ||
+          rawPass === 'XBA6019' ||
+          rawPass.toUpperCase() === 'XBA6019' ||
+          rawPass === 'Guru#2026!' ||
+          rawPass === currentPass.trim() ||
+          rawPass === 'Elqorny@2412'
+        );
+
+    // Passcode check: Only if attempting Admin access with an admin account
+    if (portalType === 'admin' && isTargetAdmin) {
       const code = (securityPasscode || '').trim();
-      if (code && !StorageService.verifySecurityPasscode(code)) {
+      if (!code || (!isPassValid && !StorageService.verifySecurityPasscode(code))) {
         return { 
           success: false, 
-          message: 'Kata Laluan / Kod Keselamatan Pentadbir tidak sah! (Lalai: XBA6019).' 
+          message: 'Kata Laluan Pentadbir tidak sah! Sila masukkan kata laluan pentadbir (#2027).' 
         };
       }
     }
 
-    const currentPass = user.password_hash || StorageService.getUserPassword(user.id) || 'XBA6019';
-    // Allow official temporary password XBA6019, saved custom password, trimmed match, or previous fallback
-    const isPassValid = 
-      !rawPass ||
-      rawPass === currentPass || 
-      rawPass === 'XBA6019' || 
-      rawPass.toUpperCase() === 'XBA6019' ||
-      rawPass === 'Guru#2026!' || 
-      rawPass === currentPass.trim() ||
-      rawPass === 'Elqorny@2412'; // Safety fallback for user's active password
-
     if (!isPassValid) {
-      return { success: false, message: 'Kata laluan salah. Sila semak semula atau gunakan butang Tukar Kata Laluan (Lalai Sementara: XBA6019).' };
+      return {
+        success: false,
+        message: isTargetAdmin
+          ? 'Kata laluan pentadbir salah. Sila gunakan kata laluan baru (#2027) atau gunakan butang Tukar Kata Laluan.'
+          : 'Kata laluan salah. Sila semak semula atau gunakan butang Tukar Kata Laluan (Lalai Sementara: XBA6019).'
+      };
     }
 
     const newSession: SessionData = {
@@ -353,6 +373,7 @@ export default function App() {
 
   const handleScanSuccessWithSession = (className: string, currentSession: SessionData) => {
     const now = new Date();
+    const todayDate = getLocalDateString(now);
     const days: Array<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'> = ['Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat'];
     const dayIndex = now.getDay();
     const currentDay = (dayIndex >= 1 && dayIndex <= 5) ? days[dayIndex - 1] : 'Isnin';
@@ -360,6 +381,68 @@ export default function App() {
     const toleranceMins = settings?.toleransi_lewat_minit || 5;
     const timing = evaluateScanTiming(now, toleranceMins, 5);
     const activeSlotId = timing.activeSlot.id;
+    const isAdm = currentSession.role === 'admin' || currentSession.role === 'pentadbir' || currentSession.role === 'penyelaras';
+
+    const parseSecondsOfDay = (masa: string): number | null => {
+      const parts = (masa || '').split(':').map(Number);
+      if (parts.length < 2 || parts.some(isNaN)) return null;
+      return parts[0] * 3600 + parts[1] * 60 + (parts[2] || 0);
+    };
+
+    const hasRecentDuplicate = (targetClass: string, targetSlot: string): AttendanceRecord | undefined => {
+      const nowSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+      const teacherClean = stripTeacherTitle(currentSession.nama).toUpperCase();
+      return StorageService.getAttendance().find((r) => {
+        if (r.tarikh !== todayDate) return false;
+        if (stripTeacherTitle(r.guru).toUpperCase() !== teacherClean) return false;
+        if ((r.kelas || '').toUpperCase() !== targetClass.toUpperCase()) return false;
+        if ((r.slotId || '') !== targetSlot) return false;
+        const recSecs = parseSecondsOfDay(r.masa);
+        return recSecs !== null && Math.abs(nowSecs - recSecs) <= 180;
+      });
+    };
+
+    if (isSukanRabuTarget(className)) {
+      const currentMins = now.getHours() * 60 + now.getMinutes();
+      const sukanSlotId = currentDay === 'Rabu' && currentMins >= 7 * 60 + 30 && currentMins < 8 * 60 ? 'S2' : 'S1';
+
+      const dupSukan = hasRecentDuplicate(SUKAN_RABU_QR_CONFIG.nama, sukanSlotId);
+      if (dupSukan) {
+        showToast(
+          `Kehadiran ${SUKAN_RABU_QR_CONFIG.nama} (${sukanSlotId}) telah pun direkodkan pada ${dupSukan.masa}.`,
+          'info'
+        );
+        setCurrentTab(isAdm ? 'rekod' : 'scan-qr');
+        return;
+      }
+
+      const isWedSchoolHours = currentDay === 'Rabu' && !timing.isOutsideSchoolHours;
+      const sukanStatus: 'TEPAT MASA' | 'LEWAT' =
+        isWedSchoolHours && currentMins > 8 * 60 + toleranceMins ? 'LEWAT' : 'TEPAT MASA';
+      const sukanNote =
+        sukanStatus === 'TEPAT MASA'
+          ? `Imbasan QR ${SUKAN_RABU_QR_CONFIG.nama} (07:00–08:00 PG) • Guru Bertanggungjawab & Bertugas (Semua Guru) • ${SUKAN_RABU_QR_CONFIG.lokasi}`
+          : `Imbasan QR ${SUKAN_RABU_QR_CONFIG.nama} direkodkan selepas 08:00 PG • Guru Bertanggungjawab & Bertugas (Semua Guru)`;
+
+      StorageService.saveAttendanceRecord({
+        guru: currentSession.nama,
+        kelas: SUKAN_RABU_QR_CONFIG.nama,
+        subjek: SUKAN_RABU_QR_CONFIG.subjek,
+        slotId: sukanSlotId,
+        status: sukanStatus,
+        catatan: sukanNote
+      });
+      refreshData();
+
+      if (sukanStatus === 'TEPAT MASA') {
+        showToast(`Kehadiran bertugas Sukan & Permainan (Rabu 7.00–8.00 PG) bagi ${currentSession.nama} berjaya direkodkan!`, 'success');
+      } else {
+        showToast(`Kehadiran Sukan & Permainan (Rabu) direkodkan selepas jam 08:00 pagi.`, 'warning');
+      }
+
+      setCurrentTab(isAdm ? 'rekod' : 'scan-qr');
+      return;
+    }
 
     // Match timetable slot accurately for the current active time window first
     const matching =
@@ -372,6 +455,16 @@ export default function App() {
     const subjekName = matching ? (subjects.find(s => s.kod === matching.subjek)?.nama || matching.subjek) : 'PdP Utama';
     const slotId = timing.isOutsideSchoolHours && matching ? matching.slotId : activeSlotId;
     const masaLabel = timing.activeSlot.code || matching?.masa || '07:00-07:30';
+
+    const dupClass = hasRecentDuplicate(className, slotId);
+    if (dupClass) {
+      showToast(
+        `Kehadiran kelas ${className} (${slotId}) telah pun direkodkan pada ${dupClass.masa}.`,
+        'info'
+      );
+      setCurrentTab(isAdm ? 'rekod' : 'scan-qr');
+      return;
+    }
 
     StorageService.saveAttendanceRecord({
       guru: currentSession.nama,
@@ -389,7 +482,6 @@ export default function App() {
       showToast(`Kehadiran kelas ${className} (${subjekName}) direkodkan (${timing.reasonNote}).`, 'warning');
     }
     
-    const isAdm = currentSession.role === 'admin' || currentSession.role === 'pentadbir' || currentSession.role === 'penyelaras';
     if (isAdm) {
       setCurrentTab('rekod');
     } else {
@@ -410,6 +502,7 @@ export default function App() {
       case 'kelas': return 'Pengurusan Kelas';
       case 'subjek': return 'Pengurusan Subjek';
       case 'jadual': return 'Jadual Waktu PdP 2027';
+      case 'sukan': return 'Jadual Sukan & Kokurikulum Rabu';
       case 'relief': return 'Panel I-RELIEF';
       case 'scan-qr': return 'Imbas QR Kelas (PdP)';
       case 'qr': return 'Panel Kod QR Kelas';
@@ -546,12 +639,13 @@ export default function App() {
         onOpenLogout={() => setIsLogoutOpen(true)}
         onOpenLogoManager={() => setIsLogoManagerOpen(true)}
         onOpenResetModal={() => setIsResetModalOpen(true)}
+        onOpenShareApp={() => setIsShareAppOpen(true)}
         isMobileOpen={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
       {/* Main Container */}
-      <main className="flex-grow flex flex-col overflow-x-hidden min-w-0 pb-20 md:pb-0">
+      <main className="flex-grow flex flex-col overflow-x-hidden min-w-0 pb-24 md:pb-6">
         <Header
           title={getPageTitle()}
           session={session}
@@ -562,13 +656,15 @@ export default function App() {
           onOpenLiveMonitoring={() => setCurrentTab('monitoring-live')}
           onOpenScanner={() => setCurrentTab('scan-qr')}
           onOpenShareApp={() => setIsShareAppOpen(true)}
+          onOpenLogout={() => setIsLogoutOpen(true)}
           onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           onRefresh={handleManualRefresh}
           isRefreshing={isSyncing}
           onSwitchUser={(targetEmail) => {
             const user = users.find(u => u.email.toLowerCase() === targetEmail.toLowerCase());
             if (user) {
-              handleLogin(user.email, 'Guru#2026!', true);
+              const isAdmTarget = user.role === 'admin' || user.role === 'pentadbir' || user.role === 'penyelaras';
+              handleLogin(user.email, user.password_hash || (isAdmTarget ? '#2027' : 'XBA6019'), true);
               showToast(`Berjaya beralih ke peranan ${user.nama} (${user.role.toUpperCase()})`, 'success');
             }
           }}
@@ -675,6 +771,10 @@ export default function App() {
 
           {isAdmin && currentTab === 'sukan' && (
             <SukanView
+              classes={classes}
+              users={users}
+              records={attendance}
+              onOpenQrModal={(cName, qPayload) => setClassQrModalData({ isOpen: true, className: cName, qrPayload: qPayload })}
               onShowToast={showToast}
             />
           )}
@@ -701,6 +801,7 @@ export default function App() {
           {isAdmin && currentTab === 'qr' && (
             <QrView
               classes={classes}
+              users={users}
               onOpenClassQrModal={(cName, qPayload) => setClassQrModalData({ isOpen: true, className: cName, qrPayload: qPayload })}
               onNavigateToScanner={() => setCurrentTab('scan-qr')}
             />
@@ -769,89 +870,91 @@ export default function App() {
           </button>
         )}
 
-        {/* Mobile Sticky Bottom Navigation Bar */}
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-[#220409]/95 backdrop-blur-md border-t border-amber-500/35 py-2 px-3 flex items-center justify-around z-40 shadow-2xl">
+        {/* Mobile Sticky Bottom Navigation Bar - compact single-row, clear touch targets */}
+        <nav className="no-print md:hidden fixed bottom-0 left-0 right-0 bg-[#220409]/95 backdrop-blur-md border-t border-amber-500/35 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] z-40 shadow-2xl">
           {!isAdmin ? (
-            <>
-              {/* Teacher Only Bottom Nav */}
+            <div className="grid grid-cols-3 items-center gap-1">
               <button
                 onClick={() => setCurrentTab('scan-qr')}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-black py-1 px-4 rounded-xl transition ${
-                  currentTab === 'scan-qr' ? 'text-amber-400' : 'text-amber-100/70 hover:text-amber-200'
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-black py-1 px-2 rounded-xl transition cursor-pointer ${
+                  currentTab === 'scan-qr' ? 'text-amber-400 bg-amber-400/10' : 'text-amber-100/75 hover:text-amber-200'
                 }`}
               >
                 <Camera className="w-5 h-5 text-amber-400" />
-                <span>Imbas QR PdP</span>
+                <span className="whitespace-nowrap">Imbas QR</span>
               </button>
 
               <button
                 onClick={() => setCurrentTab('profil')}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold py-1 px-4 rounded-xl transition ${
-                  currentTab === 'profil' ? 'text-amber-400 font-black' : 'text-amber-100/70 hover:text-amber-200'
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold py-1 px-2 rounded-xl transition cursor-pointer ${
+                  currentTab === 'profil' ? 'text-amber-400 font-black bg-amber-400/10' : 'text-amber-100/75 hover:text-amber-200'
                 }`}
               >
                 <UserIcon className="w-5 h-5" />
-                <span>Profil Saya</span>
+                <span className="whitespace-nowrap">Profil</span>
               </button>
 
               <button
                 onClick={() => setIsLogoutOpen(true)}
-                className="flex flex-col items-center justify-center gap-1 text-[11px] font-bold py-1 px-4 rounded-xl text-rose-300 hover:text-rose-200 transition"
+                className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold py-1 px-2 rounded-xl text-rose-300 hover:text-rose-200 transition cursor-pointer"
               >
                 <LogOut className="w-5 h-5" />
-                <span>Keluar</span>
+                <span className="whitespace-nowrap">Keluar</span>
               </button>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="grid grid-cols-5 items-center gap-1">
               <button
                 onClick={() => setCurrentTab('dashboard')}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold py-1 px-2.5 rounded-xl transition ${
-                  currentTab === 'dashboard' ? 'text-amber-400 font-black' : 'text-amber-100/70 hover:text-amber-200'
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold py-1 px-1 rounded-xl transition cursor-pointer ${
+                  currentTab === 'dashboard' ? 'text-amber-400 font-black bg-amber-400/10' : 'text-amber-100/75 hover:text-amber-200'
                 }`}
               >
                 <LayoutDashboard className="w-4 h-4" />
-                <span>Utama</span>
+                <span className="whitespace-nowrap">Utama</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('scan-qr')}
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-black py-1 px-1 rounded-xl transition cursor-pointer ${
+                  currentTab === 'scan-qr'
+                    ? 'bg-amber-400 text-[#240509] shadow-md'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                }`}
+                title="Imbas QR Kelas"
+              >
+                <Camera className="w-4 h-4" />
+                <span className="whitespace-nowrap">Imbas QR</span>
               </button>
 
               <button
                 onClick={() => setCurrentTab('jadual')}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold py-1 px-2.5 rounded-xl transition ${
-                  currentTab === 'jadual' ? 'text-amber-400 font-black' : 'text-amber-100/70 hover:text-amber-200'
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold py-1 px-1 rounded-xl transition cursor-pointer ${
+                  currentTab === 'jadual' ? 'text-amber-400 font-black bg-amber-400/10' : 'text-amber-100/75 hover:text-amber-200'
                 }`}
               >
                 <CalendarDays className="w-4 h-4" />
-                <span>Jadual</span>
-              </button>
-
-              {/* Central Prominent Scan Button */}
-              <button
-                onClick={() => setCurrentTab('scan-qr')}
-                className="flex flex-col items-center justify-center -mt-5 bg-gradient-to-tr from-amber-500 to-amber-400 text-[#240509] p-3 rounded-2xl shadow-xl shadow-amber-500/35 active:scale-95 transition transform border-2 border-[#220409]"
-                title="Imbas QR Kelas"
-              >
-                <Camera className="w-5 h-5" />
-                <span className="text-[9px] font-black tracking-tight mt-0.5">IMBAS</span>
+                <span className="whitespace-nowrap">Jadual</span>
               </button>
 
               <button
                 onClick={() => setCurrentTab('rekod')}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold py-1 px-2.5 rounded-xl transition ${
-                  currentTab === 'rekod' ? 'text-amber-400 font-black' : 'text-amber-100/70 hover:text-amber-200'
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold py-1 px-1 rounded-xl transition cursor-pointer ${
+                  currentTab === 'rekod' ? 'text-amber-400 font-black bg-amber-400/10' : 'text-amber-100/75 hover:text-amber-200'
                 }`}
               >
                 <ClipboardCheck className="w-4 h-4" />
-                <span>Rekod</span>
+                <span className="whitespace-nowrap">Rekod</span>
               </button>
 
               <button
                 onClick={() => setIsMobileMenuOpen(true)}
-                className="flex flex-col items-center justify-center gap-1 text-[10px] font-bold py-1 px-2.5 rounded-xl text-amber-100/70 hover:text-amber-200 transition"
+                className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold py-1 px-1 rounded-xl text-amber-100/80 hover:text-amber-200 transition cursor-pointer"
               >
                 <MenuIcon className="w-4 h-4" />
-                <span>Menu</span>
+                <span className="whitespace-nowrap">Menu</span>
               </button>
-            </>
+            </div>
           )}
         </nav>
       </main>

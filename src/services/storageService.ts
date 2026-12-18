@@ -1,5 +1,6 @@
 import { User, ClassItem, SubjectItem, TimetableSlot, AttendanceRecord, SystemSettings, Student } from '../types';
 import { INITIAL_USERS, INITIAL_CLASSES, INITIAL_SUBJECTS, INITIAL_TIMETABLE, OFFICIAL_MASTER_SCHEDULE, getInitialAttendance, INITIAL_SETTINGS, INITIAL_STUDENTS, ADMIN_SECURITY_PASSCODE, ACCEPTED_SECURITY_PASSCODES, TIMETABLE_SCHEMA_VERSION } from '../data/initialData';
+import { getLocalDateString, getLocalTimeString } from '../utils/attendanceTiming';
 
 export const stripTeacherTitle = (name: string): string => {
   if (!name) return '';
@@ -26,6 +27,7 @@ const KEYS = {
 
 let localMutationRevision = 0;
 let activeSyncPromise: Promise<{ success: boolean; cloudSyncedCount: number }> | null = null;
+let cloudBackendAvailable: boolean | null = null;
 
 export const StorageService = {
   init() {
@@ -143,6 +145,26 @@ export const StorageService = {
     if (!localStorage.getItem(KEYS.PASSCODE)) {
       localStorage.setItem(KEYS.PASSCODE, ADMIN_SECURITY_PASSCODE);
     }
+
+    // One-time migration: update Admin/Pentadbir/Penyelaras passwords & passcode from XBA6019/Guru#2026! to #2027
+    const ADMIN_PASS_MIGRATION_KEY = 'gtepat_admin_pass_2027_migrated_v1';
+    if (!localStorage.getItem(ADMIN_PASS_MIGRATION_KEY)) {
+      localStorage.setItem(KEYS.PASSCODE, ADMIN_SECURITY_PASSCODE);
+      try {
+        const existingUsers: User[] = JSON.parse(localStorage.getItem(KEYS.USERS) || '[]');
+        if (Array.isArray(existingUsers) && existingUsers.length > 0) {
+          const migratedUsers = existingUsers.map(u => {
+            const isAdminRole = u.role === 'admin' || u.role === 'pentadbir' || u.role === 'penyelaras';
+            if (isAdminRole && (!u.password_hash || u.password_hash === 'XBA6019' || u.password_hash === 'Guru#2026!')) {
+              return { ...u, password_hash: '#2027' };
+            }
+            return u;
+          });
+          localStorage.setItem(KEYS.USERS, JSON.stringify(migratedUsers));
+        }
+      } catch {}
+      localStorage.setItem(ADMIN_PASS_MIGRATION_KEY, 'true');
+    }
   },
 
   resetAllToOfficial() {
@@ -191,12 +213,16 @@ export const StorageService = {
 
       // Strictly map authoritative master list (INITIAL_USERS) as single source of truth
       const officialUsers: User[] = INITIAL_USERS.map(initUser => {
-        const savedPass = 
+        const isAdminRole = initUser.role === 'admin' || initUser.role === 'pentadbir' || initUser.role === 'penyelaras';
+        const rawSaved =
           customPasswords.get(initUser.id) ||
           customPasswords.get(initUser.email.toLowerCase().trim()) ||
-          customPasswords.get(initUser.username.toLowerCase().trim()) ||
-          initUser.password_hash ||
-          'XBA6019';
+          customPasswords.get(initUser.username.toLowerCase().trim());
+
+        const savedPass =
+          isAdminRole && (!rawSaved || rawSaved === 'XBA6019' || rawSaved === 'Guru#2026!')
+            ? '#2027'
+            : rawSaved || initUser.password_hash || (isAdminRole ? '#2027' : 'XBA6019');
 
         return {
           ...initUser,
@@ -236,7 +262,7 @@ export const StorageService = {
     return { success: true, user: list[idx] };
   },
 
-  resetUserPassword(userIdOrEmail: string, newPassword = 'XBA6019'): { success: boolean; user?: User; password: string } {
+  resetUserPassword(userIdOrEmail: string, newPassword?: string): { success: boolean; user?: User; password: string } {
     const list = this.getUsers();
     const cleanKey = userIdOrEmail.toLowerCase().trim();
     const idx = list.findIndex(u => 
@@ -244,14 +270,18 @@ export const StorageService = {
       u.email.toLowerCase().trim() === cleanKey || 
       u.username.toLowerCase().trim() === cleanKey
     );
-    if (idx === -1) return { success: false, password: newPassword };
+    if (idx === -1) return { success: false, password: newPassword || '#2027' };
+
+    const target = list[idx];
+    const isAdminRole = target.role === 'admin' || target.role === 'pentadbir' || target.role === 'penyelaras';
+    const resolvedPassword = newPassword || (isAdminRole ? '#2027' : 'XBA6019');
 
     list[idx] = {
-      ...list[idx],
-      password_hash: newPassword
+      ...target,
+      password_hash: resolvedPassword
     };
     this.saveUsers(list);
-    return { success: true, user: list[idx], password: newPassword };
+    return { success: true, user: list[idx], password: resolvedPassword };
   },
 
   getUserPassword(userIdOrEmail: string): string {
@@ -262,7 +292,8 @@ export const StorageService = {
       u.email.toLowerCase().trim() === cleanKey || 
       u.username.toLowerCase().trim() === cleanKey
     );
-    return user?.password_hash || 'XBA6019';
+    const isAdminRole = user && (user.role === 'admin' || user.role === 'pentadbir' || user.role === 'penyelaras');
+    return user?.password_hash || (isAdminRole ? '#2027' : 'XBA6019');
   },
 
   getClasses(): ClassItem[] {
@@ -535,7 +566,12 @@ export const StorageService = {
     }
   },
 
+  isLocalOnlyMode(): boolean {
+    return cloudBackendAvailable === false;
+  },
+
   getPendingSyncIds(): string[] {
+    if (cloudBackendAvailable === false) return [];
     try {
       const raw = JSON.parse(localStorage.getItem(KEYS.OFFLINE_QUEUE) || '[]');
       return Array.isArray(raw) ? raw : [];
@@ -545,10 +581,12 @@ export const StorageService = {
   },
 
   getPendingSyncCount(): number {
+    if (cloudBackendAvailable === false) return 0;
     return this.getPendingSyncIds().length;
   },
 
   addToOfflineQueue(recordId: string) {
+    if (cloudBackendAvailable === false) return;
     try {
       const current = this.getPendingSyncIds();
       if (!current.includes(recordId)) {
@@ -585,8 +623,8 @@ export const StorageService = {
     const now = new Date();
     const newRec: AttendanceRecord = {
       id: 'rec_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-      tarikh: rec.tarikh || now.toISOString().split('T')[0],
-      masa: rec.masa || now.toTimeString().split(' ')[0],
+      tarikh: rec.tarikh || getLocalDateString(now),
+      masa: rec.masa || getLocalTimeString(now),
       slotId: rec.slotId || 'S1',
       guru: stripTeacherTitle(rec.guru || ''),
       kelas: rec.kelas,
@@ -597,9 +635,11 @@ export const StorageService = {
     list.unshift(newRec);
     localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(list));
 
-    // Queue immediately and attempt async cloud sync if online
-    this.addToOfflineQueue(newRec.id);
-    if (typeof window !== 'undefined' && navigator.onLine) {
+    // Only queue for cloud sync if backend is not known to be static/local-only
+    if (cloudBackendAvailable !== false) {
+      this.addToOfflineQueue(newRec.id);
+    }
+    if (typeof window !== 'undefined' && navigator.onLine && cloudBackendAvailable !== false) {
       fetch('/api/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -608,7 +648,12 @@ export const StorageService = {
         .then(res => {
           const ct = res.headers.get('content-type') || '';
           if (res.ok && ct.includes('application/json')) {
+            cloudBackendAvailable = true;
             this.removeFromOfflineQueue(newRec.id);
+          } else if (res.status === 404 || !ct.includes('application/json')) {
+            // Static host (e.g. Netlify) without /api server: switch cleanly to local-first mode
+            cloudBackendAvailable = false;
+            this.clearOfflineQueue();
           }
         })
         .catch(() => {
@@ -658,7 +703,7 @@ export const StorageService = {
   },
 
   cleanTodayAttendance(dateStr?: string) {
-    const today = dateStr || new Date().toISOString().split('T')[0];
+    const today = dateStr || getLocalDateString();
     const list = this.getAttendance().filter(r => r.tarikh !== today);
     localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(list));
 
@@ -710,10 +755,12 @@ export const StorageService = {
 
         const contentType = response.headers.get('content-type') || '';
         if (response.ok && contentType.includes('application/json')) {
+          cloudBackendAvailable = true;
           const json = await response.json();
           if (json.success && json.data) {
             // If user made local edits while sync was in-flight, never overwrite them with stale cloud response
             if (localMutationRevision !== startRevision) {
+              this.clearOfflineQueue();
               return { success: true, cloudSyncedCount: json.data.attendance?.length || 0 };
             }
 
@@ -779,6 +826,10 @@ export const StorageService = {
 
             return { success: true, cloudSyncedCount: json.data.attendance?.length || 0 };
           }
+        } else if (response.status === 404 || !contentType.includes('application/json')) {
+          // Static hosting (e.g. Netlify SPA fallback returns text/html): mark local-only & clear stuck queue
+          cloudBackendAvailable = false;
+          this.clearOfflineQueue();
         }
         return { success: false, cloudSyncedCount: 0 };
       } catch {

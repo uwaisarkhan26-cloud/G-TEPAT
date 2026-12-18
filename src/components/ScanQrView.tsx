@@ -17,6 +17,7 @@ import {
 import { ClassItem, SessionData, AttendanceRecord } from '../types';
 import { Html5Qrcode, Html5QrcodeSupportedFormats, CameraDevice } from 'html5-qrcode';
 import { evaluateScanTiming, formatSlotBadgeLabel } from '../utils/attendanceTiming';
+import { SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from '../data/initialData';
 
 interface ScanQrViewProps {
   classes: ClassItem[];
@@ -127,23 +128,29 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
       // fallback to original text
     }
 
-    // Match class accurately
-    const matched = classes.find(c => {
-      const cUpper = c.nama.toUpperCase();
-      const cCode = (c.qr_code || `SKK-2026-${cUpper.replace(/\s+/g, '')}`).toUpperCase();
-      const cleanNoSpace = cleanText.replace(/[\s\-_]/g, '');
-      const cNoSpace = cUpper.replace(/[\s\-_]/g, '');
+    // Check dedicated Wednesday Sukan & Permainan QR first
+    let resolvedClassName: string;
+    if (isSukanRabuTarget(cleanText)) {
+      resolvedClassName = SUKAN_RABU_QR_CONFIG.nama;
+    } else {
+      // Match class accurately
+      const matched = classes.find(c => {
+        const cUpper = c.nama.toUpperCase();
+        const cCode = (c.qr_code || `SKK-2027-${cUpper.replace(/\s+/g, '')}`).toUpperCase();
+        const cleanNoSpace = cleanText.replace(/[\s\-_]/g, '');
+        const cNoSpace = cUpper.replace(/[\s\-_]/g, '');
 
-      return cleanText === cCode ||
-             cleanText === cUpper ||
-             cleanNoSpace === cNoSpace ||
-             cleanText.includes(cCode) ||
-             cleanText.includes(cUpper) ||
-             cleanNoSpace.includes(cNoSpace) ||
-             (c.darjah && cleanText.includes(`TAHUN${c.darjah}`) && cleanText.includes(cUpper.split(' ')[1] || ''));
-    });
+        return cleanText === cCode ||
+               cleanText === cUpper ||
+               cleanNoSpace === cNoSpace ||
+               cleanText.includes(cCode) ||
+               cleanText.includes(cUpper) ||
+               cleanNoSpace.includes(cNoSpace) ||
+               (c.darjah && cleanText.includes(`TAHUN${c.darjah}`) && cleanText.includes(cUpper.split(' ')[1] || ''));
+      });
 
-    const resolvedClassName = matched ? matched.nama : (classes[0]?.nama || '1 JINGGA');
+      resolvedClassName = matched ? matched.nama : (classes[0]?.nama || '1 JINGGA');
+    }
     
     setTimeout(() => {
       onScanSuccess(resolvedClassName);
@@ -330,7 +337,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
         </div>
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-kepawa-50 text-kepawa-800 text-xs font-black uppercase mb-1">
           <Sparkles className="w-3.5 h-3.5 text-gold-600" />
-          <span>PENGIMBAS KEHADIRAN PdP G-TEPAT 2026</span>
+          <span>PENGIMBAS KEHADIRAN PdP G-TEPAT 2027</span>
         </div>
         <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
           Imbas Kod QR Pintu Bilik Darjah
@@ -354,16 +361,28 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
             <div className="text-[11px] leading-snug">
               <div className="font-black flex flex-wrap items-center gap-1.5">
                 <span>
-                  {timingEval.isOutsideSchoolHours
-                    ? `Sesi Utama 7.00 Pagi (${timingEval.activeSlot.id})`
-                    : `${timingEval.activeSlot.id} (${timingEval.activeSlot.code})`}
+                  {timingEval.isKokumWindow
+                    ? `Kokurikulum Rabu 7.00–8.00 PG (${timingEval.activeSlot.id})`
+                    : timingEval.isOutsideSchoolHours
+                      ? timingEval.isWednesday
+                        ? `PdP Rabu W1 8.00 Pagi (${timingEval.activeSlot.id})`
+                        : `Sesi Utama 7.00 Pagi (${timingEval.activeSlot.id})`
+                      : `${timingEval.activeSlot.id} (${timingEval.activeSlot.code})`}
                 </span>
                 <span className="font-mono px-1.5 py-0.5 rounded bg-white/80 border border-slate-200 text-[10px] text-slate-800">
                   {nowTime.toLocaleTimeString('en-GB', { hour12: false })}
                 </span>
               </div>
               <div className="text-[11px] mt-0.5 font-medium text-slate-700">
-                Zon Tepat Masa (±5 min): <strong>{timingEval.windowDisplay}</strong> &bull; Sesi 7:00 PG dibuka <strong>06:55 – 07:05</strong>
+                {timingEval.isWednesday ? (
+                  timingEval.isKokumWindow ? (
+                    <>Sukan &amp; Permainan (07:00–08:00 PG · <strong>Semua Guru Bertugas</strong>) &bull; Imbasan PdP W1 dibuka <strong>08:00 PG</strong></>
+                  ) : (
+                    <>Zon Tepat Masa (±5 min): <strong>{timingEval.windowDisplay}</strong> &bull; Rabu: Kokum 07:00–08:00, PdP 08:00–13:20</>
+                  )
+                ) : (
+                  <>Zon Tepat Masa (±5 min): <strong>{timingEval.windowDisplay}</strong> &bull; Sesi 7:00 PG dibuka <strong>06:55 – 07:05</strong></>
+                )}
               </div>
             </div>
           </div>
@@ -373,7 +392,11 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
               ? 'bg-emerald-600 text-white'
               : 'bg-amber-600 text-white'
           }`}>
-            {timingEval.status === 'TEPAT MASA' ? 'Zon Tepat Masa' : 'Melebihi +5 Min'}
+            {timingEval.isKokumWindow
+              ? 'Sesi Kokum Rabu'
+              : timingEval.status === 'TEPAT MASA'
+                ? 'Zon Tepat Masa'
+                : 'Melebihi +5 Min'}
           </span>
         </div>
 
@@ -615,7 +638,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
       <div className="p-5 bg-gradient-to-br from-slate-900 to-kepawa-950 text-white rounded-3xl border border-slate-800 shadow-lg text-xs space-y-3">
         <div className="flex items-center gap-2 text-gold-400 font-black uppercase tracking-wider text-xs">
           <Smartphone className="w-4 h-4" />
-          <span>Panduan Penggunaan Kod QR G-TEPAT 2026</span>
+          <span>Panduan Penggunaan Kod QR G-TEPAT 2027</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-slate-300">

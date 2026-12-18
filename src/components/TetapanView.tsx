@@ -129,7 +129,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
       onRefresh(true);
     } else if (confirmAction === 'reset-passwords') {
       StorageService.resetAllPasswordsToDefault();
-      onShowToast('Semua kata laluan akaun guru telah di-reset kepada "Guru#2026!"', 'success');
+      onShowToast('Kata laluan berjaya di-reset (Pentadbir: "#2027", Guru: "XBA6019").', 'success');
       onRefresh(true);
     }
     setConfirmAction(null);
@@ -155,8 +155,8 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
       buttonClass: 'bg-amber-600 hover:bg-amber-700'
     },
     'reset-passwords': {
-      title: 'Reset Semua Kata Laluan Guru?',
-      message: 'Semua kata laluan akaun guru akan ditetapkan semula kepada kata laluan lalai "Guru#2026!".',
+      title: 'Reset Semua Kata Laluan?',
+      message: 'Kata laluan akaun Pentadbir akan ditetapkan kepada "#2027" dan akaun Guru kepada "XBA6019".',
       buttonLabel: 'Ya, Reset Kata Laluan',
       buttonClass: 'bg-blue-600 hover:bg-blue-700'
     }
@@ -360,7 +360,7 @@ export const TetapanView: React.FC<TetapanViewProps> = ({
                 className="w-full p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-kepawa-500"
               />
               <p className="text-[10px] text-slate-500 mt-1 font-medium">
-                Jarak masa Tepat Masa: 5 minit sebelum (06:55 PG) &amp; {formData.toleransi_lewat_minit || 5} minit selepas jam 7:00 PG.
+                Jarak masa Tepat Masa: 5 minit sebelum &amp; {formData.toleransi_lewat_minit || 5} minit selepas mula slot (Isnin/Selasa/Khamis/Jumaat: 7:00 PG • Rabu: Kokum 7:00 PG, PdP bermula 8:00 PG).
               </p>
             </div>
           </div>

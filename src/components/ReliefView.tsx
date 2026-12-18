@@ -66,7 +66,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   const rawSlotsNeedingRelief = useMemo(() => {
     return daySlots.filter(slot => {
       const isTeacherAbsent = Boolean(slot.guru && absentTeachers[slot.guru]);
-      const isTeacherEmpty = !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
+      const isTeacherEmpty = !slot.guru || slot.guru.trim() === '';
       return isTeacherAbsent || isTeacherEmpty;
     });
   }, [daySlots, absentTeachers]);
@@ -90,8 +90,8 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     }));
   };
 
-  // 100% AUTOMATIC BALANCED i-RELIEF ASSIGNMENT ACROSS ALL 179 WEEKLY SLOTS
-  // GURU BESAR (MOHD ZAHARI BIN TIBIN): HANYA 1 SLOT TAHAP 1 (THN 1-3) + 1 SLOT TAHAP 2 (THN 4-6) = 2 SLOT DARIPADA 179 SLOT
+  // 100% AUTOMATIC BALANCED i-RELIEF ASSIGNMENT ACROSS ALL 183 WEEKLY SLOTS
+  // GURU BESAR (MOHD ZAHARI BIN TIBIN): HANYA 1 SLOT TAHAP 1 (THN 1-3) + 1 SLOT TAHAP 2 (THN 4-6) = 2 SLOT DARIPADA 183 SLOT
   const weeklyReliefPlan = useMemo(() => {
     const assignmentsByDayKey: Record<string, string> = {};
     const gbTeacherNames = new Set(users.filter(isGuruBesar).map(u => u.nama));
@@ -100,7 +100,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       .map(u => u.nama);
     const regularTeachers = availableTeachers.filter(t => !gbTeacherNames.has(t));
 
-    // Count total unique sessions (179 slots across Isnin-Jumaat)
+    // Count total unique sessions (183 slots across Isnin-Jumaat)
     const uniqueSessionTracker = new Set<string>();
     timetable.forEach(s => {
       uniqueSessionTracker.add(`${s.hari}_${s.kelas}_${s.masa || s.slotId}`);
@@ -149,7 +149,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
 
       sessionMap.forEach(({ slot, slotIds }, uniqueKey) => {
         const isTeacherAbsent = Boolean(slot.guru && absentTeachers[slot.guru]);
-        const isTeacherEmpty = !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
+        const isTeacherEmpty = !slot.guru || slot.guru.trim() === '';
         if (!isTeacherAbsent && !isTeacherEmpty) return;
 
         const tahap = getClassTahap(slot.kelas);
@@ -404,7 +404,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
-  <div class="note"><strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada ${weeklyReliefPlan.totalWeeklySessions || 179} slot</strong>.</div>
+  <div class="note"><strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada ${weeklyReliefPlan.totalWeeklySessions || 183} slot</strong>.</div>
   <div class="signatures">
     <div class="sig-box">
       Disediakan oleh:<br/><br/><br/>
@@ -598,7 +598,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       doc.setFontSize(8);
       doc.setTextColor(79, 9, 23);
       doc.text(
-        `Catatan Rasmi: Guru Besar (MOHD ZAHARI BIN TIBIN) dihadkan kepada 1 slot Tahap 1 & 1 slot Tahap 2 (2/${weeklyReliefPlan.totalWeeklySessions || 179} slot sahaja).`,
+        `Catatan Rasmi: Guru Besar (MOHD ZAHARI BIN TIBIN) dihadkan kepada 1 slot Tahap 1 & 1 slot Tahap 2 (2/${weeklyReliefPlan.totalWeeklySessions || 183} slot sahaja).`,
         17,
         noteY + 6.2
       );
@@ -662,7 +662,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     content += `JADUAL I-RELIEF AUTOMATIK - SK KEPAWA 2027\n`;
     content += `Hari: ${selectedDay}\n`;
     content += `Tarikh Cetakan: ${new Date().toLocaleDateString('ms-MY')}\n`;
-    content += `Had Slot Guru Besar: MOHD ZAHARI BIN TIBIN (1 Slot Tahap 1 + 1 Slot Tahap 2 = 2/${weeklyReliefPlan.totalWeeklySessions || 179} Slot Sahaja)\n`;
+    content += `Had Slot Guru Besar: MOHD ZAHARI BIN TIBIN (1 Slot Tahap 1 + 1 Slot Tahap 2 = 2/${weeklyReliefPlan.totalWeeklySessions || 183} Slot Sahaja)\n`;
     content += `========================================\n\n`;
 
     if (slotsNeedingRelief.length === 0) {
@@ -794,7 +794,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 onClick={() => toggleTeacherAbsent(u.nama)}
                 title={
                   isGB
-                    ? `Guru Besar (MOHD ZAHARI BIN TIBIN) dihadkan kepada 1 slot Tahap 1 (Tahun 1-3) dan 1 slot Tahap 2 (Tahun 4-6), iaitu 2 slot sahaja daripada ${weeklyReliefPlan.totalWeeklySessions || 179} slot. Klik untuk menukar status kehadiran.`
+                    ? `Guru Besar (MOHD ZAHARI BIN TIBIN) dihadkan kepada 1 slot Tahap 1 (Tahun 1-3) dan 1 slot Tahap 2 (Tahun 4-6), iaitu 2 slot sahaja daripada ${weeklyReliefPlan.totalWeeklySessions || 183} slot. Klik untuk menukar status kehadiran.`
                     : 'Klik untuk menukar status kehadiran guru'
                 }
                 className={`p-3 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-2 ${
@@ -815,7 +815,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                     <div className="truncate text-xs font-bold">{u.nama}</div>
                     {isGB && (
                       <div className="text-[9px] font-black text-amber-300 uppercase tracking-wide">
-                        GB &bull; 1 T1 &amp; 1 T2 ({gbWeeklyTotal}/2 drpd {weeklyReliefPlan.totalWeeklySessions || 179})
+                        GB &bull; 1 T1 &amp; 1 T2 ({gbWeeklyTotal}/2 drpd {weeklyReliefPlan.totalWeeklySessions || 183})
                       </div>
                     )}
                   </div>
@@ -853,7 +853,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 Jadual I-RELIEF Automatik ({selectedDay})
               </h3>
               <p className="text-[11px] text-amber-100/80">
-                {slotsNeedingRelief.length} kelas / slot perhimpunan telah ditetapkan guru I-RELIEF secara automatik &amp; seimbang
+                {slotsNeedingRelief.length} slot telah ditetapkan guru I-RELIEF secara automatik &amp; seimbang
               </p>
             </div>
           </div>
@@ -1090,7 +1090,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               </div>
 
               <div className="text-[11px] bg-amber-50 border border-amber-300 rounded-xl p-3 text-slate-700">
-                <strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada {weeklyReliefPlan.totalWeeklySessions || 179} slot</strong>.
+                <strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada {weeklyReliefPlan.totalWeeklySessions || 183} slot</strong>.
               </div>
 
               {/* Signature Footer */}

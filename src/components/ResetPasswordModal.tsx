@@ -41,7 +41,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  const DEFAULT_PASSWORD = 'XBA6019';
+  const DEFAULT_GURU_PASSWORD = 'XBA6019';
 
   const generateRandomPassword = () => {
     const prefixes = ['Kepawa', 'Guru', 'Tepat', 'Hebat', 'PdP'];
@@ -65,6 +65,8 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
   }, [isOpen, user, users]);
 
   const activeUser = (users.length > 0 ? users.find(u => u.id === selectedUserId) : null) || user;
+  const isActiveAdmin = activeUser?.role === 'admin' || activeUser?.role === 'pentadbir' || activeUser?.role === 'penyelaras';
+  const DEFAULT_PASSWORD = isActiveAdmin ? '#2027' : DEFAULT_GURU_PASSWORD;
 
   if (!isOpen || !activeUser) return null;
 

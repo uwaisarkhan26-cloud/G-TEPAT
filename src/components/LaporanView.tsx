@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { AttendanceRecord, SystemSettings } from '../types';
 import { SchoolLogo } from './SchoolLogo';
-import { formatSlotBadgeLabel, sortAttendanceChronologically } from '../utils/attendanceTiming';
+import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
 
 interface LaporanViewProps {
   records: AttendanceRecord[];
@@ -36,10 +36,10 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
 }) => {
   const [selectedPeriod, setSelectedPeriod] = useState<'today' | 'week' | 'month' | 'all'>('all');
 
-  const todayStr = new Date().toISOString().split('T')[0];
   const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const todayStr = getLocalDateString(now);
+  const sevenDaysAgo = getLocalDateString(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
+  const thirtyDaysAgo = getLocalDateString(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
 
   const filteredRecords = sortAttendanceChronologically(
     records.filter(r => {
@@ -57,17 +57,30 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
   const peratus = total > 0 ? Math.round((tepatMasa / total) * 100) : 100;
 
   const handleExportCsv = () => {
-    let csv = "data:text/csv;charset=utf-8,Bil,Tarikh,Masa,Slot,Nama Guru,Kelas,Mata Pelajaran,Status,Catatan\n";
+    const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = ['Bil,Tarikh,Masa,Slot,Nama Guru,Kelas,Mata Pelajaran,Status,Catatan'];
     filteredRecords.forEach((r, idx) => {
-      csv += `"${idx + 1}","${r.tarikh}","${r.masa}","${formatSlotBadgeLabel(r.slotId)}","${r.guru}","${r.kelas}","${r.subjek}","${r.status}","${r.catatan || '-'}"\n`;
+      rows.push([
+        idx + 1,
+        r.tarikh,
+        r.masa,
+        formatSlotBadgeLabel(r.slotId),
+        r.guru,
+        r.kelas,
+        r.subjek,
+        r.status,
+        r.catatan || '-'
+      ].map(csvCell).join(','));
     });
-    const encodedUri = encodeURI(csv);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Laporan_Kehadiran_PdP_SK_Kepawa_${todayStr}.csv`);
+    const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `Laporan_Kehadiran_PdP_SK_Kepawa_${todayStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -85,7 +98,7 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
           </div>
           <h3 className="text-xl font-extrabold text-slate-900 mt-1">Laporan Prestasi Kehadiran PdP SK KEPAWA</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Analisis data kehadiran guru ke bilik darjah bagi sesi akademik 2026.
+            Analisis data kehadiran guru ke bilik darjah bagi sesi akademik 2027.
           </p>
         </div>
 
@@ -169,8 +182,8 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
       <div className="p-6 sm:p-8 bg-white rounded-3xl border border-slate-200 shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
           <div>
-            <span className="text-xs font-black uppercase text-gold-600 tracking-wider">PEMANTAUAN KURIKULUM 2026</span>
-            <h4 className="text-lg font-black text-slate-900 mt-0.5">Ringkasan Analisis Kehadiran Guru (2026)</h4>
+            <span className="text-xs font-black uppercase text-gold-600 tracking-wider">PEMANTAUAN KURIKULUM 2027</span>
+            <h4 className="text-lg font-black text-slate-900 mt-0.5">Ringkasan Analisis Kehadiran Guru (2027)</h4>
             <p className="text-xs text-slate-500">Laporan dikumpulkan secara automatik oleh Sistem G-TEPAT SK Kepawa</p>
           </div>
           <div className="bg-gradient-to-r from-kepawa-50 to-blue-50 border border-kepawa-200 p-4 rounded-2xl text-right flex items-center gap-4">
@@ -214,7 +227,7 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
             Akuan Pentadbir Sekolah
           </h5>
           <p className="text-xs text-slate-600 italic leading-relaxed bg-slate-50 p-4 rounded-2xl border border-slate-200">
-            “Laporan ini mengesahkan bahawa semua rekod imbasan QR Kod Kelas oleh guru PdP SK Kepawa telah direkodkan mengikut garis panduan pengurusan masa PdP 2026. Laporan formal lengkap boleh dicetak untuk simpanan fail rasmi pemantauan sekolah.”
+            “Laporan ini mengesahkan bahawa semua rekod imbasan QR Kod Kelas oleh guru PdP SK Kepawa telah direkodkan mengikut garis panduan pengurusan masa PdP 2027. Laporan formal lengkap boleh dicetak untuk simpanan fail rasmi pemantauan sekolah.”
           </p>
         </div>
 

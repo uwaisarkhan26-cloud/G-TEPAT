@@ -4,6 +4,20 @@ import { INITIAL_SLOTS } from '../data/initialData';
 export const EARLY_SCAN_WINDOW_MINUTES = 5;
 export const DEFAULT_LATE_TOLERANCE_MINUTES = 5;
 
+export const getLocalDateString = (date: Date = new Date()): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+export const getLocalTimeString = (date: Date = new Date()): string => {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const mins = String(date.getMinutes()).padStart(2, '0');
+  const secs = String(date.getSeconds()).padStart(2, '0');
+  return `${hours}:${mins}:${secs}`;
+};
+
 export interface ParsedSlotWindow {
   id: string;
   code: string;
@@ -20,6 +34,8 @@ export type TimingZone = 'EARLY_ON_TIME' | 'ON_TIME' | 'LATE' | 'PRE_SESSION' | 
 
 export interface ScanTimingEvaluation {
   isSchoolDay: boolean;
+  isWednesday: boolean;
+  isKokumWindow: boolean;
   isOutsideSchoolHours: boolean;
   isRecessTime: boolean;
   currentMinutes: number;
@@ -76,26 +92,35 @@ export const evaluateScanTiming = (
   lateToleranceMinutes: number = DEFAULT_LATE_TOLERANCE_MINUTES,
   earlyWindowMinutes: number = EARLY_SCAN_WINDOW_MINUTES
 ): ScanTimingEvaluation => {
-  const windows = getSlotWindows(lateToleranceMinutes, earlyWindowMinutes);
-  const slotOne = windows[0];
-  const dayOfWeek = now.getDay(); // 0 Sun, 1 Mon ... 5 Fri, 6 Sat
+  const allWindows = getSlotWindows(lateToleranceMinutes, earlyWindowMinutes);
+  const dayOfWeek = now.getDay(); // 0 Sun, 1 Mon ... 3 Wed ... 5 Fri, 6 Sat
   const isSchoolDay = dayOfWeek >= 1 && dayOfWeek <= 5;
+  const isWednesday = dayOfWeek === 3;
+  // On Wednesday, PdP extends to S12 (13:20); on other weekdays, school ends by S11 (12:50)
+  const windows = isWednesday ? allWindows : allWindows.filter((w) => w.id !== 'S12');
+  const slotOne = windows[0];
+  const s3Slot = windows.find((w) => w.id === 'S3') || slotOne;
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-  // Outside school days or after last slot ends (12:50 PM)
+  // Outside school days or after last slot ends (12:50 PM Mon-Fri, 13:20 PM Wed)
   const lastSlot = windows[windows.length - 1];
   if (!isSchoolDay || currentMinutes > lastSlot.endMinutes) {
+    const defaultStartSlot = isWednesday ? s3Slot : slotOne;
     return {
       isSchoolDay,
+      isWednesday,
+      isKokumWindow: false,
       isOutsideSchoolHours: true,
       isRecessTime: false,
       currentMinutes,
-      activeSlot: slotOne,
+      activeSlot: defaultStartSlot,
       status: 'TEPAT MASA',
       zone: 'AFTER_HOURS',
       minutesDiffFromStart: 0,
-      windowDisplay: slotOne.windowDisplay,
-      reasonNote: `Tepat Masa (Imbasan di luar waktu sesi PdP • Zon rasmi ${slotOne.id}: ${slotOne.windowDisplay})`
+      windowDisplay: defaultStartSlot.windowDisplay,
+      reasonNote: isWednesday
+        ? `Tepat Masa (Imbasan di luar waktu sesi Rabu • PdP W1 ${defaultStartSlot.id}: ${defaultStartSlot.windowDisplay})`
+        : `Tepat Masa (Imbasan di luar waktu sesi PdP • Zon rasmi ${defaultStartSlot.id}: ${defaultStartSlot.windowDisplay})`
     };
   }
 
@@ -103,6 +128,8 @@ export const evaluateScanTiming = (
   if (currentMinutes < slotOne.earlyStartMinutes) {
     return {
       isSchoolDay: true,
+      isWednesday,
+      isKokumWindow: isWednesday,
       isOutsideSchoolHours: false,
       isRecessTime: false,
       currentMinutes,
@@ -110,8 +137,29 @@ export const evaluateScanTiming = (
       status: 'TEPAT MASA',
       zone: 'PRE_SESSION',
       minutesDiffFromStart: currentMinutes - slotOne.startMinutes,
-      windowDisplay: slotOne.windowDisplay,
-      reasonNote: `Hadir Awal Sebelum ${formatMinutesToHHMM(slotOne.earlyStartMinutes)} (Sesi ${slotOne.startTimeDisplay})`
+      windowDisplay: isWednesday ? s3Slot.windowDisplay : slotOne.windowDisplay,
+      reasonNote: isWednesday
+        ? `Hadir Awal Rabu Sebelum ${formatMinutesToHHMM(slotOne.earlyStartMinutes)} (Kokum 07:00 • PdP mula 08:00)`
+        : `Hadir Awal Sebelum ${formatMinutesToHHMM(slotOne.earlyStartMinutes)} (Sesi ${slotOne.startTimeDisplay})`
+    };
+  }
+
+  // Wednesday Kokurikulum / Sukan & Permainan hour (06:55 - 07:55, before PdP S3 starts at 08:00)
+  if (isWednesday && currentMinutes >= slotOne.earlyStartMinutes && currentMinutes < s3Slot.earlyStartMinutes) {
+    const kokumSlot = currentMinutes >= 7 * 60 + 30 ? (windows.find((w) => w.id === 'S2') || slotOne) : slotOne;
+    return {
+      isSchoolDay: true,
+      isWednesday: true,
+      isKokumWindow: true,
+      isOutsideSchoolHours: false,
+      isRecessTime: false,
+      currentMinutes,
+      activeSlot: kokumSlot,
+      status: 'TEPAT MASA',
+      zone: 'ON_TIME',
+      minutesDiffFromStart: currentMinutes - slotOne.startMinutes,
+      windowDisplay: '07:00 – 08:00',
+      reasonNote: `Tepat Masa (Sesi Kokurikulum / Sukan & Permainan Rabu 07:00–08:00 • PdP W1 bermula 08:00)`
     };
   }
 
@@ -121,6 +169,8 @@ export const evaluateScanTiming = (
   if (s5 && s6 && currentMinutes >= s5.endMinutes && currentMinutes < s6.earlyStartMinutes) {
     return {
       isSchoolDay: true,
+      isWednesday,
+      isKokumWindow: false,
       isOutsideSchoolHours: false,
       isRecessTime: true,
       currentMinutes,
@@ -151,6 +201,8 @@ export const evaluateScanTiming = (
     const isEarly = diff < 0;
     return {
       isSchoolDay: true,
+      isWednesday,
+      isKokumWindow: false,
       isOutsideSchoolHours: false,
       isRecessTime: false,
       currentMinutes,
@@ -167,6 +219,8 @@ export const evaluateScanTiming = (
 
   return {
     isSchoolDay: true,
+    isWednesday,
+    isKokumWindow: false,
     isOutsideSchoolHours: false,
     isRecessTime: false,
     currentMinutes,

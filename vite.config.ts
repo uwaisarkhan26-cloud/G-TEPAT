@@ -21,9 +21,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'G-TEPAT SK KEPAWA 2026',
+          name: 'G-TEPAT SK KEPAWA 2027',
           short_name: 'G-TEPAT',
-          description: 'Sistem Pengurusan & Pemantauan Kehadiran Guru SK Kepawa Beaufort 2026',
+          description: 'Sistem Pengurusan & Pemantauan Kehadiran Guru SK Kepawa Beaufort 2027',
           theme_color: '#2b060c',
           background_color: '#180306',
           display: 'standalone',

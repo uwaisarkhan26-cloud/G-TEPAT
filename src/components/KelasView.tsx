@@ -33,6 +33,7 @@ import { ClassItem, User, SessionData, Student } from '../types';
 import { StorageService } from '../services/storageService';
 import { INITIAL_DAYS, OFFICIAL_MASTER_SCHEDULE } from '../data/initialData';
 import { QrCodeRenderer } from './QrCodeRenderer';
+import { getLocalDateString } from '../utils/attendanceTiming';
 
 interface KelasViewProps {
   classes: ClassItem[];
@@ -381,7 +382,7 @@ export const KelasView: React.FC<KelasViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Senarai_Murid_SK_Kepawa_2027_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `Senarai_Murid_SK_Kepawa_2027_${getLocalDateString()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -402,7 +403,7 @@ export const KelasView: React.FC<KelasViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Senarai_Kelas_SK_Kepawa_2027_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `Senarai_Kelas_SK_Kepawa_2027_${getLocalDateString()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -728,6 +729,19 @@ export const KelasView: React.FC<KelasViewProps> = ({
     }
   };
 
+  const getScheduleRoom = (subjekKod: string, className: string) => {
+    const code = (subjekKod || '').toUpperCase();
+    if (code === 'KOKO') return 'Tapak Perhimpunan / Padang';
+    if (code === 'PERHIMPUNAN') return 'Tapak Perhimpunan';
+    if (code === 'SN') return 'Makmal Sains';
+    if (code === 'PAI' || code === 'PI' || code === 'TSM' || code === 'TAS') return 'Surau';
+    if (code === 'RBT') return 'Bengkel RBT';
+    if (code === 'MZ' || code === 'MK') return 'Bilik Muzik';
+    if (code === 'NILAM') return 'Pusat Sumber';
+    if (code === 'PJ' || code === 'PK' || code === 'PJPK' || code === 'PJ/PK') return 'Padang Sekolah';
+    return className;
+  };
+
   // Print & PDF for Single Class Schedule Modal
   const handlePrintClassSchedule = () => {
     if (!selectedClassForSchedule) return;
@@ -741,7 +755,7 @@ export const KelasView: React.FC<KelasViewProps> = ({
           <td style="font-weight:700;">${item.subjek}</td>
           <td style="font-family:monospace;text-align:center;">${item.subjekKod}</td>
           <td>${item.guru || 'Semua Guru / Perhimpunan'}</td>
-          <td>${selectedClassForSchedule.nama}</td>
+          <td>${getScheduleRoom(item.subjekKod, selectedClassForSchedule.nama)}</td>
         </tr>
       `).join('');
 
@@ -820,7 +834,7 @@ export const KelasView: React.FC<KelasViewProps> = ({
             item.subjek,
             item.subjekKod,
             item.guru || 'Semua Guru / Perhimpunan',
-            selectedClassForSchedule.nama
+            getScheduleRoom(item.subjekKod, selectedClassForSchedule.nama)
           ]);
 
       autoTable(doc, {
@@ -2459,13 +2473,7 @@ export const KelasView: React.FC<KelasViewProps> = ({
                                 </div>
                               </td>
                               <td className="p-3 text-slate-600 font-semibold">
-                                {item.subjekKod === 'SN' ? 'Makmal Sains' :
-                                 item.subjekKod === 'PAI' || item.subjekKod === 'PI' || item.subjekKod === 'TSM' || item.subjekKod === 'TAS' ? 'Surau' :
-                                 item.subjekKod === 'RBT' ? 'Bengkel RBT' :
-                                 item.subjekKod === 'MZ' || item.subjekKod === 'MK' ? 'Bilik Muzik' :
-                                 item.subjekKod === 'NILAM' ? 'Pusat Sumber' :
-                                 item.subjekKod === 'PJ' || item.subjekKod === 'PK' || item.subjekKod === 'PJPK' || item.subjekKod === 'PJ/PK' ? 'Padang Sekolah' :
-                                 selectedClassForSchedule.nama}
+                                {getScheduleRoom(item.subjekKod, selectedClassForSchedule.nama)}
                               </td>
                             </tr>
                           ));

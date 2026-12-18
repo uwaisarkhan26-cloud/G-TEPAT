@@ -137,7 +137,7 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
                   {hasCustomLogo ? 'PNG Tersuai' : 'Vektor Sistem'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300">Sekolah Kebangsaan Kepawa, Beaufort (XBA6022)</p>
+              <p className="text-xs text-slate-300">Sekolah Kebangsaan Kepawa, Beaufort (XBA6019)</p>
             </div>
           </div>
 
@@ -197,7 +197,11 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-600/20 transition flex items-center gap-1.5"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-600/20 transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileCheck className="w-3.5 h-3.5" />
                   <span>Pilih Fail dari Komputer / Telefon</span>

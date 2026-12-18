@@ -37,7 +37,7 @@ export const PenggunaView: React.FC<PenggunaViewProps> = ({
           </span>
           <h3 className="text-xl font-extrabold text-slate-900 mt-1">Senarai Pengguna & Kata Laluan DELIMa</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Semua akaun guru dan pentadbir SK Kepawa Beaufort sesi 2026. Anda boleh mereset kata laluan bila-bila masa.
+            Semua akaun guru dan pentadbir SK Kepawa Beaufort sesi 2027. Anda boleh mereset kata laluan bila-bila masa.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -58,7 +58,7 @@ export const PenggunaView: React.FC<PenggunaViewProps> = ({
               Fungsi Reset Kata Laluan Aktif
             </h4>
             <p className="text-xs text-blue-800 mt-0.5 leading-relaxed">
-              Klik butang <strong>"Reset Pass"</strong> pada mana-mana guru untuk mengeset semula kata laluan ke format rasmi KPM (<code className="bg-blue-100/80 px-1.5 py-0.5 rounded font-mono text-blue-950 font-bold">Guru#2026!</code>), menjana kata laluan rawak selamat, atau menetapkan kata laluan tersuai.
+              Klik butang <strong>"Reset Pass"</strong> pada mana-mana guru untuk mengeset semula kata laluan lalai (<code className="bg-blue-100/80 px-1.5 py-0.5 rounded font-mono text-blue-950 font-bold">XBA6019</code>), menjana kata laluan rawak selamat, atau menetapkan kata laluan tersuai.
             </p>
           </div>
         </div>
