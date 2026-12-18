@@ -19,6 +19,9 @@ interface HeaderProps {
   onToggleMobileMenu?: () => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  isFirebaseConnected?: boolean;
+  firebaseEmail?: string | null;
+  onConnectFirebase?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -35,7 +38,10 @@ export const Header: React.FC<HeaderProps> = ({
   onSwitchUser,
   onToggleMobileMenu,
   onRefresh,
-  isRefreshing = false
+  isRefreshing = false,
+  isFirebaseConnected = false,
+  firebaseEmail = null,
+  onConnectFirebase
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
@@ -130,10 +136,30 @@ export const Header: React.FC<HeaderProps> = ({
             <BadgeIcon className="w-3 h-3" />
             <span>{badge.label}</span>
           </span>
-          <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-900/60 text-emerald-300 border border-emerald-400/40 shadow-xs shrink-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>SISTEM AKTIF</span>
-          </span>
+          {isFirebaseConnected ? (
+            <span
+              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-900/70 text-emerald-300 border border-emerald-400/50 shadow-xs shrink-0"
+              title={`Disegerakkan langsung ke Firebase (${firebaseEmail || 'Aktif'})`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>FIREBASE LIVE</span>
+            </span>
+          ) : onConnectFirebase ? (
+            <button
+              type="button"
+              onClick={onConnectFirebase}
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 shadow-xs shrink-0 cursor-pointer transition"
+              title="Sambungkan Akaun Google/DELIMa untuk Segerak Firebase Masa Nyata"
+            >
+              <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span>Aktifkan Firebase Live</span>
+            </button>
+          ) : (
+            <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-900/60 text-emerald-300 border border-emerald-400/40 shadow-xs shrink-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>SISTEM AKTIF</span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

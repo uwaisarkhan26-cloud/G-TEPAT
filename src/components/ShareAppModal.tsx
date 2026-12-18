@@ -16,9 +16,14 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Real public URLs accessible by ANY teacher or phone without 403 error:
+  // Reliable public URLs accessible by ANY teacher or phone without 403/404 errors:
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const isPublishedCloudRun =
+    currentOrigin.includes('.run.app') &&
+    !currentOrigin.includes('ais-dev-') &&
+    !currentOrigin.includes('ais-pre-');
   const netlifyUrl = 'https://g-tepat.netlify.app';
-  const sharedCloudUrl = 'https://ais-pre-cwnn3xytasqbyklkkggu42-316492458529.asia-southeast1.run.app';
+  const primaryPublicUrl = isPublishedCloudRun ? currentOrigin : netlifyUrl;
 
   const handleCopy = (url: string, type: string) => {
     navigator.clipboard.writeText(url);
@@ -55,28 +60,28 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
           </button>
         </div>
 
-        {/* Warning Banner about 403 AI Studio */}
+        {/* Warning Banner about 403/404 AI Studio */}
         <div className="p-3.5 rounded-2xl bg-[#3a0a12] border border-amber-400/55 text-amber-100 flex items-start gap-2.5">
           <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs">
             <div className="font-black text-amber-300 uppercase">
-              Peringatan: Elakkan Guna Pautan &ldquo;aistudio.google.com&rdquo;
+              Peringatan: Elakkan Pautan Dalaman &ldquo;aistudio&rdquo; / &ldquo;ais-pre&rdquo;
             </div>
             <p className="text-[11px] text-amber-100/85 mt-1 leading-relaxed">
-              Pautan <code className="bg-[#180306] px-1 py-0.5 rounded font-mono font-bold text-amber-300">aistudio.google.com</code> hanya untuk pembangun sistem. Telefon guru yang membuka pautan tersebut akan memaparkan ralat <strong>403 (You do not have access)</strong>.
+              Pautan <code className="bg-[#180306] px-1 py-0.5 rounded font-mono font-bold text-amber-300">aistudio.google.com</code> atau <code className="bg-[#180306] px-1 py-0.5 rounded font-mono font-bold text-amber-300">ais-pre-...run.app</code> hanya aktif jika butang <strong>Publish / Share</strong> AI Studio diaktifkan. Jika belum, telefon guru akan memaparkan ralat 403/404.
             </p>
             <p className="text-[11px] font-bold text-amber-300 mt-1">
-              Gunakan salah satu pautan rasmi di bawah &amp; tekan &ldquo;Pasang ke Skrin Utama&rdquo; pada telefon guru:
+              Gunakan pautan rasmi Netlify di bawah untuk akses terus pada telefon guru:
             </p>
           </div>
         </div>
 
-        {/* Primary Link 1: Cloud Run Shared Preview (Live Immediately) */}
+        {/* Primary Link 1: Netlify / Published URL */}
         <div className="p-4 rounded-2xl bg-[#180306] border border-emerald-400/50 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-black text-white flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Pautan Awam Utama (Terus Aktif)</span>
+              <span>Pautan Utama Guru (Netlify Rasmi)</span>
             </span>
             <span className="px-2 py-0.5 bg-emerald-700 text-white text-[10px] font-bold rounded-full">
               Disyorkan
@@ -86,47 +91,27 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
             <input
               type="text"
               readOnly
-              value={sharedCloudUrl}
+              value={primaryPublicUrl}
               className="flex-1 bg-[#fffdf7] border border-amber-500/50 rounded-xl px-3 py-2 text-xs font-mono text-[#240509] font-semibold focus:outline-none truncate"
             />
             <button
               type="button"
-              onClick={() => handleCopy(sharedCloudUrl, 'Awan')}
+              onClick={() => handleCopy(primaryPublicUrl, 'Utama')}
               className="px-3.5 py-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#240509] font-black text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
             >
-              {copiedType === 'Awan' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedType === 'Awan' ? 'Disalin' : 'Salin'}</span>
+              {copiedType === 'Utama' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedType === 'Utama' ? 'Disalin' : 'Salin'}</span>
             </button>
           </div>
         </div>
 
-        {/* Link 2: Netlify (If deployed to Netlify) */}
-        <div className="p-4 rounded-2xl bg-[#180306] border border-amber-500/35 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-black text-white flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-400" />
-              <span>Pautan Netlify (Jika Diterbitkan ke Netlify)</span>
-            </span>
-            <span className="px-2 py-0.5 bg-[#3a0a12] text-amber-300 border border-amber-500/40 text-[10px] font-bold rounded-full">
-              Pilihan Kedua
-            </span>
+        {/* Info Box: Cloud Publish Note */}
+        <div className="p-3.5 rounded-2xl bg-[#180306] border border-amber-500/35 text-[11px] text-amber-100/85 leading-relaxed">
+          <div className="font-black text-amber-300 mb-1 flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-amber-400" />
+            <span>Tip Segerak Pelayan Awan (Jika Mahu Guna Pautan Publish AI Studio)</span>
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              readOnly
-              value={netlifyUrl}
-              className="flex-1 bg-[#fffdf7] border border-amber-500/50 rounded-xl px-3 py-2 text-xs font-mono text-[#240509] font-semibold focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => handleCopy(netlifyUrl, 'Netlify')}
-              className="px-3.5 py-2 bg-[#3a0a12] hover:bg-[#4e0e18] text-amber-300 border border-amber-500/50 font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              {copiedType === 'Netlify' ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedType === 'Netlify' ? 'Disalin' : 'Salin'}</span>
-            </button>
-          </div>
+          Klik butang <strong>Publish</strong> di penjuru atas kanan AI Studio untuk menjana pautan rasmi <code className="bg-[#240509] px-1 rounded text-amber-200">*.run.app</code> yang kekal aktif bagi semua telefon guru.
         </div>
 
         {/* Action Button: WhatsApp Format */}
@@ -134,7 +119,7 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              const msg = `*SISTEM KEHADIRAN G-TEPAT SK KEPAWA 2027*\n\nSila buka pautan rasmi di bawah pada pelayar telefon anda untuk imbasan kehadiran PdP bilik darjah:\n👉 ${sharedCloudUrl}\n\n*Akses Pantas Skrin Utama (PWA):*\n- Tekan butang *"Pasang ke Skrin Utama"* atau *"Add to Home Screen"* supaya boleh dibuka terus dari skrin utama telefon (kekal berfungsi walaupun internet lemah).\n\n*Log Masuk Guru:*\n- Gunakan ID DELIMa masing-masing (@moe-dl.edu.my)\n- Kata laluan sementara: XBA6019`;
+              const msg = `*SISTEM KEHADIRAN G-TEPAT SK KEPAWA 2027*\n\nSila buka pautan rasmi di bawah pada pelayar telefon anda untuk imbasan kehadiran PdP bilik darjah:\n👉 ${primaryPublicUrl}\n\n*Akses Pantas Skrin Utama (PWA):*\n- Tekan butang *"Pasang ke Skrin Utama"* atau *"Add to Home Screen"* supaya boleh dibuka terus dari skrin utama telefon.\n\n*Log Masuk Guru:*\n- Gunakan ID DELIMa masing-masing (@moe-dl.edu.my)\n- Kata laluan sementara guru: XBA6019`;
               navigator.clipboard.writeText(msg);
               onShowToast('Mesej makluman WhatsApp berjaya disalin!', 'success');
             }}

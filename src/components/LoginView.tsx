@@ -35,6 +35,7 @@ interface LoginViewProps {
     securityPasscode?: string, 
     portalType?: 'admin' | 'guru'
   ) => Promise<{ success: boolean; message: string }>;
+  onGoogleLogin?: () => Promise<{ success: boolean; message: string }>;
   onOpenTestAccounts: () => void;
   onOpenLogoManager?: () => void;
   onOpenResetPassword?: (user?: User) => void;
@@ -48,6 +49,7 @@ interface LoginViewProps {
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLogin,
+  onGoogleLogin,
   onOpenTestAccounts,
   onOpenLogoManager,
   onOpenResetPassword,
@@ -318,6 +320,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </span>
             </button>
           </div>
+
+          {onGoogleLogin && (
+            <div className="mb-4 p-3 rounded-2xl bg-emerald-950/55 border border-emerald-400/50 space-y-2">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={async () => {
+                  setIsLoading(true);
+                  const res = await onGoogleLogin();
+                  setIsLoading(false);
+                  onShowToast(res.message, res.success ? 'success' : 'warning');
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-emerald-50 text-slate-900 font-black text-xs shadow-md transition flex items-center justify-center gap-2.5 cursor-pointer active:scale-98"
+              >
+                <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">G</span>
+                <span>LOG MASUK GOOGLE / DELIMa (SEGERAK FIREBASE LIVE)</span>
+              </button>
+              <p className="text-[10px] text-center text-emerald-200/85 font-medium">
+                Guna log masuk Google (@moe-dl.edu.my / Gmail) supaya imbasan telefon terus masuk ke Dashboard Admin secara masa nyata.
+              </p>
+            </div>
+          )}
 
           {/* ============================================================== */}
           {/* PANEL 1: LOG MASUK PENTADBIR (ADMIN)                           */}

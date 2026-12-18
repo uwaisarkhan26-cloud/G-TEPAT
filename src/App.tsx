@@ -49,6 +49,17 @@ import { ResetModal } from './components/ResetModal';
 import { ShareAppModal } from './components/ShareAppModal';
 import { ReliefView } from './components/ReliefView';
 import { SukanView } from './components/SukanView';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import { auth } from './firebase';
+import {
+  ensureFirebaseUserProfile,
+  loadSchoolSettingsFromFirestore,
+  matchGoogleUserToSchoolAccount,
+  resolveFirebaseAdminStatus,
+  signInWithGoogleFirebase,
+  signOutFirebase,
+  subscribeAttendanceLive
+} from './services/firebaseService';
 
 export default function App() {
   const [session, setSession] = useState<SessionData | null>(null);
@@ -80,6 +91,9 @@ export default function App() {
     className: '',
     qrPayload: ''
   });
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [isFirebaseAdmin, setIsFirebaseAdmin] = useState<boolean>(false);
 
   const isAdmin = session?.role === 'admin' || session?.role === 'pentadbir' || session?.role === 'penyelaras';
 
@@ -224,13 +238,111 @@ export default function App() {
         }
       });
     };
+
+    // Instant same-browser cross-tab sync & return-to-tab cloud sync
+    const handleStorageChange = (e: StorageEvent) => {
+      if (!e.key || e.key.startsWith('gtepat_')) {
+        refreshData();
+      }
+    };
+    const handleLocalAttendanceEvent = () => {
+      refreshData();
+    };
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        refreshData();
+        StorageService.syncWithCloud().then((res) => {
+          if (res.success) refreshData();
+        });
+      }
+    };
+
     window.addEventListener('online', handleOnlineReconnect);
+    window.addEventListener('storage', handleStorageChange);
+    window.addEventListener('gtepat-attendance-updated', handleLocalAttendanceEvent);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       clearInterval(interval);
       window.removeEventListener('online', handleOnlineReconnect);
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('gtepat-attendance-updated', handleLocalAttendanceEvent);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, [refreshData, showToast]);
+
+  // Firebase Auth readiness gate
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (fbUser && fbUser.emailVerified) {
+        try {
+          const isFbAdmin = await resolveFirebaseAdminStatus(fbUser);
+          setIsFirebaseAdmin(isFbAdmin);
+          const matched = matchGoogleUserToSchoolAccount(fbUser, StorageService.getUsers());
+          ensureFirebaseUserProfile(fbUser, matched, isFbAdmin).catch(() => {});
+          loadSchoolSettingsFromFirestore()
+            .then((cloudSettings) => {
+              if (cloudSettings) {
+                const merged = { ...StorageService.getSettings(), ...cloudSettings };
+                localStorage.setItem('gtepat_system_settings_v10', JSON.stringify(merged));
+                setSettings(merged);
+              }
+            })
+            .catch(() => {});
+
+          const existingSess = sessionStorage.getItem('gtepat_authenticated_session_v6') || localStorage.getItem('gtepat_remembered_session');
+          if (!existingSess) {
+            const effectiveRole = isFbAdmin && matched.role === 'guru' ? 'admin' : matched.role;
+            const autoSession: SessionData = {
+              session_id: 'fb_' + fbUser.uid.slice(0, 10),
+              user_id: matched.id,
+              username: matched.username,
+              nama: matched.nama,
+              role: effectiveRole,
+              email: fbUser.email || matched.email,
+              created_at: new Date().toISOString(),
+              expires_at: new Date(Date.now() + 7 * 86400000).toISOString()
+            };
+            sessionStorage.setItem('gtepat_authenticated_session_v6', JSON.stringify(autoSession));
+            localStorage.setItem('gtepat_remembered_session', JSON.stringify(autoSession));
+            setSession(autoSession);
+            setCurrentTab(
+              effectiveRole === 'admin' || effectiveRole === 'pentadbir' || effectiveRole === 'penyelaras'
+                ? 'dashboard'
+                : 'scan-qr'
+            );
+          }
+        } catch (err) {
+          console.error('Firebase auth init check failed:', err);
+          setIsFirebaseAdmin(false);
+        }
+      } else {
+        setIsFirebaseAdmin(false);
+      }
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Real-time Firestore attendance listener (gated on authReady + verified Firebase user)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
+    const unsubscribe = subscribeAttendanceLive(
+      firebaseUser,
+      isFirebaseAdmin,
+      (fbRecords) => {
+        StorageService.applyFirestoreAttendanceSnapshot(fbRecords, isFirebaseAdmin);
+        setAttendance(StorageService.getAttendance());
+      },
+      (err) => {
+        console.error('Firebase live attendance listener error:', err);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, firebaseUser, isFirebaseAdmin]);
 
   const handleLogin = async (
     identifier: string, 
@@ -363,10 +475,70 @@ export default function App() {
     return { success: true, message: `Selamat datang, ${user.nama}!` };
   };
 
+  const handleGoogleLogin = async (): Promise<{ success: boolean; message: string }> => {
+    try {
+      const fbUser = await signInWithGoogleFirebase();
+      if (!fbUser.emailVerified) {
+        return {
+          success: false,
+          message: 'Akaun Google/DELIMa anda belum disahkan emelnya.'
+        };
+      }
+      const isFbAdmin = await resolveFirebaseAdminStatus(fbUser);
+      const currentUsers = StorageService.getUsers();
+      const matched = matchGoogleUserToSchoolAccount(fbUser, currentUsers);
+      await ensureFirebaseUserProfile(fbUser, matched, isFbAdmin).catch(() => {});
+
+      const effectiveRole = isFbAdmin && matched.role === 'guru' ? 'admin' : matched.role;
+      const newSession: SessionData = {
+        session_id: 'fb_' + fbUser.uid.slice(0, 10),
+        user_id: matched.id,
+        username: matched.username,
+        nama: matched.nama,
+        role: effectiveRole,
+        email: fbUser.email || matched.email,
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 7 * 86400000).toISOString()
+      };
+
+      sessionStorage.setItem('gtepat_authenticated_session_v6', JSON.stringify(newSession));
+      localStorage.setItem('gtepat_remembered_session', JSON.stringify(newSession));
+      setSession(newSession);
+      setIsFirebaseAdmin(isFbAdmin);
+
+      if (pendingScanClass) {
+        const targetClass = pendingScanClass;
+        setPendingScanClass(null);
+        setTimeout(() => {
+          handleScanSuccessWithSession(targetClass, newSession);
+        }, 500);
+        return { success: true, message: `Segerak Firebase aktif! Kehadiran kelas ${targetClass} disahkan.` };
+      }
+
+      const isUserAdmin = effectiveRole === 'admin' || effectiveRole === 'pentadbir' || effectiveRole === 'penyelaras';
+      setCurrentTab(isUserAdmin ? 'dashboard' : 'scan-qr');
+      return { success: true, message: `Log masuk Google/Firebase berjaya: ${matched.nama}` };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
+        return { success: false, message: 'Log masuk Google dibatalkan.' };
+      }
+      if (msg.includes('unauthorized-domain')) {
+        return {
+          success: false,
+          message: `Domain "${window.location.hostname}" belum ditambah dalam Firebase Console (Authentication > Settings > Authorized domains).`
+        };
+      }
+      return { success: false, message: 'Log masuk Google gagal. Sila benarkan tetingkap pop-up pelayar anda.' };
+    }
+  };
+
   const handleLogoutConfirm = () => {
     sessionStorage.removeItem('gtepat_authenticated_session_v6');
     localStorage.removeItem('gtepat_remembered_session');
+    signOutFirebase().catch(() => {});
     setSession(null);
+    setIsFirebaseAdmin(false);
     setIsLogoutOpen(false);
     showToast('Anda telah berjaya log keluar dari sistem G-TEPAT.', 'info');
   };
@@ -433,6 +605,11 @@ export default function App() {
         catatan: sukanNote
       });
       refreshData();
+      setTimeout(() => {
+        StorageService.syncWithCloud().then((res) => {
+          if (res.success) refreshData();
+        });
+      }, 350);
 
       if (sukanStatus === 'TEPAT MASA') {
         showToast(`Kehadiran bertugas Sukan & Permainan (Rabu 7.00–8.00 PG) bagi ${currentSession.nama} berjaya direkodkan!`, 'success');
@@ -440,7 +617,7 @@ export default function App() {
         showToast(`Kehadiran Sukan & Permainan (Rabu) direkodkan selepas jam 08:00 pagi.`, 'warning');
       }
 
-      setCurrentTab(isAdm ? 'rekod' : 'scan-qr');
+      setCurrentTab(isAdm ? 'dashboard' : 'scan-qr');
       return;
     }
 
@@ -462,7 +639,7 @@ export default function App() {
         `Kehadiran kelas ${className} (${slotId}) telah pun direkodkan pada ${dupClass.masa}.`,
         'info'
       );
-      setCurrentTab(isAdm ? 'rekod' : 'scan-qr');
+      setCurrentTab(isAdm ? 'dashboard' : 'scan-qr');
       return;
     }
 
@@ -475,6 +652,11 @@ export default function App() {
       catatan: `Imbasan QR ${className} (${currentDay} ${masaLabel}) • ${timing.reasonNote}`
     });
     refreshData();
+    setTimeout(() => {
+      StorageService.syncWithCloud().then((res) => {
+        if (res.success) refreshData();
+      });
+    }, 350);
 
     if (timing.status === 'TEPAT MASA') {
       showToast(`Kehadiran TEPAT MASA bagi kelas ${className} (${subjekName}) berjaya direkodkan!`, 'success');
@@ -483,7 +665,7 @@ export default function App() {
     }
     
     if (isAdm) {
-      setCurrentTab('rekod');
+      setCurrentTab('dashboard');
     } else {
       setCurrentTab('scan-qr');
     }
@@ -493,6 +675,19 @@ export default function App() {
     if (!session) return;
     handleScanSuccessWithSession(className, session);
   };
+
+  // Auto-process pending URL QR scan when user already has an active remembered session
+  useEffect(() => {
+    if (!session || !pendingScanClass || classes.length === 0) return;
+    const targetClass = pendingScanClass;
+    setPendingScanClass(null);
+    try {
+      const cleanUrl = window.location.pathname + window.location.hash;
+      window.history.replaceState({}, document.title, cleanUrl || '/');
+    } catch {}
+    handleScanSuccessWithSession(targetClass, session);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, pendingScanClass, classes.length]);
 
   const getPageTitle = () => {
     switch (currentTab) {
@@ -552,6 +747,7 @@ export default function App() {
         />
         <LoginView
           onLogin={handleLogin}
+          onGoogleLogin={handleGoogleLogin}
           onOpenTestAccounts={() => setIsTestAccountsOpen(true)}
           onOpenLogoManager={() => setIsLogoManagerOpen(true)}
           onOpenResetPassword={(u) => handleOpenResetPassword(u)}
@@ -660,6 +856,12 @@ export default function App() {
           onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           onRefresh={handleManualRefresh}
           isRefreshing={isSyncing}
+          isFirebaseConnected={Boolean(firebaseUser && firebaseUser.emailVerified)}
+          firebaseEmail={firebaseUser?.email || null}
+          onConnectFirebase={async () => {
+            const res = await handleGoogleLogin();
+            showToast(res.message, res.success ? 'success' : 'warning');
+          }}
           onSwitchUser={(targetEmail) => {
             const user = users.find(u => u.email.toLowerCase() === targetEmail.toLowerCase());
             if (user) {

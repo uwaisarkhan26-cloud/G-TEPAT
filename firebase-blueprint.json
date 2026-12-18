@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated teacher or school administrator profile stored in Firestore with strict owner/admin PII isolation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified DELIMa or school Google account email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "nama": {
+          "type": "string",
+          "description": "Full official name of the teacher or administrator",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Assigned role in G-TEPAT SK Kepawa",
+          "enum": ["admin", "pentadbir", "penyelaras", "guru"],
+          "maxLength": 20
+        },
+        "no_staf": {
+          "type": "string",
+          "description": "Staff or DELIMa reference identifier",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "description": "Account activation status",
+          "enum": ["aktif", "tidak_aktif"],
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp"
+        }
+      },
+      "required": ["uid", "email", "nama", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Authoritative document granting elevated admin/pentadbir privileges to a verified UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified administrator email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of administrator who granted access",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned grant timestamp"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AttendanceEntry": {
+      "title": "AttendanceEntry",
+      "description": "Real-time classroom PdP or Sukan Rabu QR attendance scan log entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique attendance record ID matching the Firestore document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher who recorded the attendance",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email of the teacher who scanned",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "tarikh": {
+          "type": "string",
+          "description": "Local attendance date in YYYY-MM-DD format",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "masa": {
+          "type": "string",
+          "description": "Local scan time string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "slotId": {
+          "type": "string",
+          "description": "Timetable slot identifier such as S1 or SUKAN-RABU",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "guru": {
+          "type": "string",
+          "description": "Official teacher name",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "kelas": {
+          "type": "string",
+          "description": "Class or activity name",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "subjek": {
+          "type": "string",
+          "description": "Subject or Kokurikulum name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "description": "Punctuality classification",
+          "enum": ["TEPAT MASA", "LEWAT"],
+          "maxLength": 20
+        },
+        "catatan": {
+          "type": "string",
+          "description": "Optional scan or administrative remark",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned update timestamp"
+        }
+      },
+      "required": ["id", "uid", "authorEmail", "tarikh", "masa", "slotId", "guru", "kelas", "subjek", "status", "createdAt", "updatedAt"]
+    },
+    "SchoolSettingsDoc": {
+      "title": "SchoolSettingsDoc",
+      "description": "Official SK Kepawa school settings document stored at schoolConfig/main.",
+      "type": "object",
+      "properties": {
+        "nama_sekolah": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "kod_sekolah": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "daerah": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "negeri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tahun_sesi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "toleransi_lewat_minit": {
+          "type": "number"
+        },
+        "guru_besar": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pk_pentadbiran": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["nama_sekolah", "kod_sekolah", "daerah", "negeri", "tahun_sesi", "toleransi_lewat_minit", "guru_besar", "pk_pentadbiran", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles isolated so each teacher can only access their own document and admins can manage staff accounts."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Authoritative admin role grant documents managed exclusively by admins."
+    },
+    "/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceEntry" },
+      "description": "Classroom QR attendance scan records scoped by author uid for teachers and full school visibility for verified admins."
+    },
+    "/schoolConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SchoolSettingsDoc" },
+      "description": "School-wide configuration document (schoolConfig/main) readable by verified school users and writable only by admins."
+    }
+  }
+}

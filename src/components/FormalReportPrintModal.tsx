@@ -71,6 +71,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
   const handlePrint = () => {
     const customLogo = StorageService.getCustomLogo();
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const rowsHtml = filteredRecords.length === 0
       ? `<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b;font-style:italic;">Tiada rekod kehadiran ditemui bagi tapisan yang dipilih.</td></tr>`
       : filteredRecords
@@ -117,8 +118,13 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         table { width: 100%; border-collapse: collapse; margin-top: 8px; }
         th, td { border: 1px solid #334155; padding: 5px 6px; font-size: 10px; }
         th { background: #0f172a; color: #fff; text-transform: uppercase; font-size: 9px; }
-        .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 32px; padding-top: 12px; border-top: 1.5px solid #64748b; }
-        .sig-line { margin-top: 44px; border-top: 1px solid #0f172a; padding-top: 4px; font-weight: 800; }
+        .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 30px; padding-top: 8px; font-size: 10.5px; }
+        .sig-title { font-weight: 600; color: #334155; margin-bottom: 6px; font-size: 10.5px; }
+        .sig-img-wrap { height: 58px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 4px; margin-bottom: 3px; }
+        .sig-img { height: 50px; width: auto; max-width: 155px; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; }
+        .sig-line { border-top: 1px solid #475569; padding-top: 5px; font-weight: 800; text-transform: uppercase; color: #0f172a; }
+        .sig-role { color: #334155; font-weight: 500; margin-top: 1px; }
+        .sig-school { color: #64748b; margin-top: 1px; }
       </style>
     </head>
     <body>
@@ -153,14 +159,25 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
       </table>
       <div class="signs">
         <div>
-          <div>Disediakan Oleh:</div>
-          <div class="sig-line">${escapeHtml(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI')}</div>
-          <div>Penolong Kanan Pentadbiran, SK Kepawa</div>
+          <div class="sig-title">Disediakan oleh:</div>
+          <div class="sig-img-wrap"><img src="${origin}/signatures/sign-penyelaras.png" class="sig-img" alt="Tandatangan Penyelaras" /></div>
+          <div class="sig-line">(PN. NORADILAH BINTI RIBUT)</div>
+          <div class="sig-role">Penyelaras</div>
+          <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
         </div>
         <div>
-          <div>Disahkan &amp; Diperakukan Oleh:</div>
-          <div class="sig-line">${escapeHtml(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN')}</div>
-          <div>Guru Besar, SK Kepawa</div>
+          <div class="sig-title">Disemak oleh:</div>
+          <div class="sig-img-wrap"><img src="${origin}/signatures/sign-pk-kurikulum.png" class="sig-img" alt="Tandatangan PK Kurikulum" /></div>
+          <div class="sig-line">(PN. ${escapeHtml((settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase())})</div>
+          <div class="sig-role">PK Kurikulum</div>
+          <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+        </div>
+        <div>
+          <div class="sig-title">Disahkan oleh:</div>
+          <div class="sig-img-wrap"><img src="${origin}/signatures/sign-guru-besar.png" class="sig-img" alt="Tandatangan Guru Besar" /></div>
+          <div class="sig-line">(EN. ${escapeHtml((settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase())})</div>
+          <div class="sig-role">Guru Besar</div>
+          <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
         </div>
       </div>
     </body>
@@ -168,7 +185,23 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
     printHtmlDocument(html);
   };
 
-  const handleDownloadPdf = () => {
+  const loadImageAsDataUrl = async (url: string): Promise<string | null> => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const handleDownloadPdf = async () => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     doc.setFontSize(13);
     doc.setFont('helvetica', 'bold');
@@ -198,6 +231,69 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
           : [['-', '-', '-', '-', 'Tiada rekod kehadiran', '-', '-', '-', '-']],
       styles: { fontSize: 7.5, cellPadding: 2 },
       headStyles: { fillColor: [15, 23, 42] }
+    });
+
+    const finalY = (doc as any).lastAutoTable?.finalY || 120;
+    const sigBaseY = finalY > 235 ? (doc.addPage(), 35) : finalY + 26;
+
+    const [sigPenyelaras, sigPk, sigGb] = await Promise.all([
+      loadImageAsDataUrl('/signatures/sign-penyelaras.png'),
+      loadImageAsDataUrl('/signatures/sign-pk-kurikulum.png'),
+      loadImageAsDataUrl('/signatures/sign-guru-besar.png')
+    ]);
+
+    const cols = [
+      {
+        x: 14,
+        label: 'Disediakan oleh:',
+        img: sigPenyelaras,
+        w: 27,
+        h: 15,
+        name: '(PN. NORADILAH BINTI RIBUT)',
+        role: 'Penyelaras'
+      },
+      {
+        x: 78,
+        label: 'Disemak oleh:',
+        img: sigPk,
+        w: 29,
+        h: 13.8,
+        name: `(PN. ${(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})`,
+        role: 'PK Kurikulum'
+      },
+      {
+        x: 142,
+        label: 'Disahkan oleh:',
+        img: sigGb,
+        w: 22,
+        h: 15,
+        name: `(EN. ${(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})`,
+        role: 'Guru Besar'
+      }
+    ];
+
+    cols.forEach((col) => {
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(51, 65, 85);
+      doc.text(col.label, col.x, sigBaseY - 18);
+      if (col.img) {
+        try {
+          doc.addImage(col.img, 'PNG', col.x + 1, sigBaseY - col.h - 1, col.w, col.h);
+        } catch {}
+      }
+      doc.setDrawColor(71, 85, 105);
+      doc.line(col.x, sigBaseY, col.x + 54, sigBaseY);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      doc.setTextColor(15, 23, 42);
+      doc.text(col.name, col.x, sigBaseY + 4.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(51, 65, 85);
+      doc.text(col.role, col.x, sigBaseY + 8.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Sekolah Kebangsaan Kepawa', col.x, sigBaseY + 12.5);
     });
 
     doc.save(`Laporan_Formal_GTEPAT_SK_KEPAWA_${todayStr}.pdf`);
@@ -555,36 +651,61 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             </p>
           </div>
 
-          {/* Dual Official Signature & Stamp Area */}
-          <div className="mt-10 pt-6 border-t-2 border-slate-400 font-sans text-xs">
-            <div className="grid grid-cols-2 gap-8 text-slate-900">
-              {/* Prepared By (Penyelaras G-TEPAT) */}
+          {/* Triple Official Signature Area (Clean Format Without Stamp) */}
+          <div className="mt-10 pt-4 font-sans text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-slate-900">
+              {/* 1. Penyelaras (Disediakan oleh) */}
               <div>
-                <p className="font-bold uppercase text-[11px] text-slate-600 mb-14">Disediakan Oleh:</p>
-                <div className="border-t border-slate-900 pt-1.5 max-w-xs">
-                  <p className="font-bold uppercase text-xs">{settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI'}</p>
-                  <p className="text-[10px] text-slate-600">Penolong Kanan Pentadbiran / Kurikulum</p>
-                  <p className="text-[10px] text-slate-600 font-semibold">SK KEPAWA, BEAUFORT</p>
-                  <p className="text-[9px] text-slate-400 font-mono mt-0.5">Tarikh: {formattedDate}</p>
+                <p className="font-medium text-xs text-slate-700 mb-2">Disediakan oleh:</p>
+                <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
+                  <img
+                    src="/signatures/sign-penyelaras.png"
+                    alt="Tandatangan Penyelaras"
+                    className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
+                  />
+                </div>
+                <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                  <p className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NORADILAH BINTI RIBUT)</p>
+                  <p className="text-[11px] text-slate-700 font-medium">Penyelaras</p>
+                  <p className="text-[11px] text-slate-500">Sekolah Kebangsaan Kepawa</p>
                 </div>
               </div>
 
-              {/* Verified & Approved By (Guru Besar) */}
-              <div className="relative">
-                <p className="font-bold uppercase text-[11px] text-slate-600 mb-14">Disahkan & Diperakukan Oleh:</p>
-                
-                {/* Simulated Official Seal Stamp */}
-                <div className="absolute top-4 right-10 w-24 h-24 rounded-full border-2 border-dashed border-red-600/40 text-red-600/40 flex flex-col items-center justify-center text-center p-1 pointer-events-none transform -rotate-12 select-none">
-                  <span className="text-[7px] font-black uppercase tracking-wider">SK KEPAWA</span>
-                  <span className="text-[8px] font-black uppercase">COP RASMI</span>
-                  <span className="text-[7px] font-bold">BEAUFORT SABAH</span>
+              {/* 2. Disemak oleh (PK Kurikulum) */}
+              <div>
+                <p className="font-medium text-xs text-slate-700 mb-2">Disemak oleh:</p>
+                <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
+                  <img
+                    src="/signatures/sign-pk-kurikulum.png"
+                    alt="Tandatangan PK Kurikulum"
+                    className="h-[50px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
+                  />
                 </div>
+                <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                  <p className="font-extrabold uppercase text-[11px] text-slate-900">
+                    (PN. {(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})
+                  </p>
+                  <p className="text-[11px] text-slate-700 font-medium">PK Kurikulum</p>
+                  <p className="text-[11px] text-slate-500">Sekolah Kebangsaan Kepawa</p>
+                </div>
+              </div>
 
-                <div className="border-t border-slate-900 pt-1.5 max-w-xs">
-                  <p className="font-black uppercase text-xs">{settings.guru_besar || 'MOHD ZAHARI BIN TIBIN'}</p>
-                  <p className="text-[10px] text-slate-600">Guru Besar</p>
-                  <p className="text-[10px] text-slate-600 font-semibold">SK KEPAWA, BEAUFORT</p>
-                  <p className="text-[9px] text-slate-400 font-mono mt-0.5">Tarikh: {formattedDate}</p>
+              {/* 3. Disahkan oleh (Guru Besar) */}
+              <div>
+                <p className="font-medium text-xs text-slate-700 mb-2">Disahkan oleh:</p>
+                <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
+                  <img
+                    src="/signatures/sign-guru-besar.png"
+                    alt="Tandatangan Guru Besar"
+                    className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
+                  />
+                </div>
+                <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                  <p className="font-extrabold uppercase text-[11px] text-slate-900">
+                    (EN. {(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})
+                  </p>
+                  <p className="text-[11px] text-slate-700 font-medium">Guru Besar</p>
+                  <p className="text-[11px] text-slate-500">Sekolah Kebangsaan Kepawa</p>
                 </div>
               </div>
             </div>

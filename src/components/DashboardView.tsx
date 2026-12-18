@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Camera, 
   QrCode, 
@@ -6,15 +6,17 @@ import {
   School, 
   BookOpen, 
   Clock, 
-  TrendingUp, 
   AlertTriangle, 
   Radio, 
   FileText,
   Printer,
-  RefreshCw
+  RefreshCw,
+  CheckCircle2,
+  Trophy
 } from 'lucide-react';
 import { SessionData, AttendanceRecord, ClassItem, SubjectItem } from '../types';
-import { getLocalDateString } from '../utils/attendanceTiming';
+import { SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from '../data/initialData';
+import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
 
 interface DashboardViewProps {
   session: SessionData;
@@ -37,13 +39,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onRefresh,
   isRefreshing = false
 }) => {
-  const today = getLocalDateString();
-  const todayRecords = records.filter(r => r.tarikh === today);
-  const tepatCount = todayRecords.filter(r => r.status === 'TEPAT MASA').length;
-  const accuracyRate = todayRecords.length > 0 ? Math.round((tepatCount / todayRecords.length) * 100) : 100;
-  const lateCount = todayRecords.filter(r => r.status !== 'TEPAT MASA').length;
+  const [today, setToday] = useState<string>(() => getLocalDateString());
 
-  const isAdminOrPk = session.role === 'admin' || session.role === 'pentadbir' || session.role === 'penyelaras';
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const nextToday = getLocalDateString();
+      setToday(prev => (prev === nextToday ? prev : nextToday));
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const todayRecords = useMemo(() => {
+    return sortAttendanceChronologically(
+      records.filter(r => r.tarikh === today),
+      'desc'
+    );
+  }, [records, today]);
+
+  const tepatCount = todayRecords.filter(r => r.status === 'TEPAT MASA').length;
+  const lateCount = todayRecords.filter(r => r.status !== 'TEPAT MASA').length;
+  const accuracyRate = todayRecords.length > 0 ? Math.round((tepatCount / todayRecords.length) * 100) : 0;
+
+  const classScanSummary = useMemo(() => {
+    return classes.map(cls => {
+      const clsRecs = todayRecords.filter(
+        r => (r.kelas || '').trim().toUpperCase() === cls.nama.trim().toUpperCase()
+      );
+      return {
+        cls,
+        latest: clsRecs[0] || null,
+        count: clsRecs.length
+      };
+    });
+  }, [classes, todayRecords]);
+
+  const sukanTodayRecords = useMemo(() => {
+    return todayRecords.filter(
+      r => isSukanRabuTarget(r.kelas) || (r.subjek || '').toUpperCase().includes('KOKURIKULUM')
+    );
+  }, [todayRecords]);
 
   return (
     <div className="space-y-6">
@@ -126,7 +160,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   RADAR LIVE
                 </span>
               </div>
-              <p className="text-xs text-amber-100/75">Status masa nyata imbasan QR kelas oleh semua guru PdP hari ini</p>
+              <p className="text-xs text-amber-100/75">Status masa nyata imbasan QR kelas oleh semua guru PdP hari ini ({today})</p>
             </div>
           </div>
 
@@ -172,26 +206,122 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-[#180306] border border-amber-500/40">
+          <div
+            onClick={() => onNavigate('rekod')}
+            className="p-4 rounded-2xl bg-[#180306] hover:bg-[#2c060c] border border-amber-500/40 hover:border-amber-400 transition cursor-pointer"
+            title="Klik untuk melihat semua rekod imbasan hari ini"
+          >
             <div className="text-xs font-bold text-amber-200 uppercase">Imbasan Hari Ini</div>
             <div className="text-2xl font-black text-amber-400 mt-1">{todayRecords.length} Kehadiran</div>
             <div className="text-[11px] text-amber-100/70 mt-1 flex items-center gap-1">
-              <Clock className="w-3 h-3 text-amber-400" /> Dikemaskini secara automatik
+              <Clock className="w-3 h-3 text-amber-400" />
+              <span>
+                {todayRecords.length > 0
+                  ? `${tepatCount} Tepat Masa • ${lateCount} Lewat`
+                  : 'Dikemaskini secara automatik'}
+              </span>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#180306] border border-amber-500/40">
+          <div
+            onClick={() => onNavigate('monitoring-live')}
+            className="p-4 rounded-2xl bg-[#180306] hover:bg-[#2c060c] border border-amber-500/40 hover:border-amber-400 transition cursor-pointer"
+            title="Klik untuk membuka Panel Monitoring Live"
+          >
             <div className="text-xs font-bold text-amber-200 uppercase">Kadar Ketepatan Masa</div>
             <div className="text-2xl font-black text-amber-400 mt-1">{accuracyRate}%</div>
-            <div className="text-[11px] text-amber-100/70 mt-1">Mengikut toleransi masa sekolah</div>
+            <div className="text-[11px] text-amber-100/70 mt-1">
+              {todayRecords.length > 0
+                ? `${tepatCount} daripada ${todayRecords.length} imbasan tepat masa`
+                : 'Menunggu imbasan hari ini'}
+            </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#180306] border border-amber-500/40">
+          <div
+            onClick={() => onNavigate('rekod')}
+            className="p-4 rounded-2xl bg-[#180306] hover:bg-[#2c060c] border border-amber-500/40 hover:border-amber-400 transition cursor-pointer"
+            title="Klik untuk menyemak rekod lewat / catatan"
+          >
             <div className="text-xs font-bold text-amber-200 uppercase">Kelulusan Lewat / Catatan</div>
             <div className="text-2xl font-black text-amber-400 mt-1">{lateCount} Kes</div>
             <div className="text-[11px] text-amber-100/70 mt-1 flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3 text-amber-400" /> Memerlukan semakan pentadbir
+              <AlertTriangle className="w-3 h-3 text-amber-400" />
+              <span>{lateCount > 0 ? 'Memerlukan semakan pentadbir' : 'Tiada kes lewat hari ini'}</span>
             </div>
+          </div>
+        </div>
+
+        {/* Live Per-Class + Sukan Rabu Scan Strip on Dashboard Utama */}
+        <div className="p-3.5 rounded-2xl bg-[#180306] border border-amber-500/30 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+              <School className="w-3.5 h-3.5 text-amber-400" />
+              Status Imbasan Bilik Darjah &amp; Sukan Hari Ini
+            </span>
+            <span className="text-amber-100/70 font-semibold">
+              {classScanSummary.filter(c => c.count > 0).length} / {classes.length} Kelas Aktif
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
+            {classScanSummary.map(({ cls, latest, count }) => {
+              const isScanned = count > 0;
+              const isLate = latest?.status === 'LEWAT';
+              return (
+                <button
+                  key={cls.id}
+                  type="button"
+                  onClick={() => onNavigate(isScanned ? 'monitoring-live' : 'scan-qr')}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                    isScanned
+                      ? isLate
+                        ? 'bg-amber-950/60 border-amber-400/70 hover:bg-amber-900/60'
+                        : 'bg-emerald-950/70 border-emerald-400/70 hover:bg-emerald-900/70'
+                      : 'bg-[#240509] border-amber-500/25 hover:border-amber-400/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-black text-white truncate">{cls.nama}</span>
+                    {isScanned ? (
+                      <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isLate ? 'text-amber-300' : 'text-emerald-400'}`} />
+                    ) : (
+                      <span className="w-2 h-2 rounded-full bg-amber-500/40 shrink-0" />
+                    )}
+                  </div>
+                  <div className="text-[10px] mt-1 truncate font-semibold text-amber-100/80">
+                    {latest ? latest.guru : 'Belum diimbas'}
+                  </div>
+                  <div className={`text-[9px] mt-0.5 font-mono font-bold ${
+                    isScanned ? (isLate ? 'text-amber-300' : 'text-emerald-300') : 'text-amber-200/45'
+                  }`}>
+                    {latest ? `${latest.masa} (${count}x)` : 'Klik untuk imbas'}
+                  </div>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => onNavigate(sukanTodayRecords.length > 0 ? 'sukan' : 'scan-qr')}
+              className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                sukanTodayRecords.length > 0
+                  ? 'bg-emerald-950/70 border-emerald-400/70 hover:bg-emerald-900/70'
+                  : 'bg-[#240509] border-amber-500/25 hover:border-amber-400/60'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-black text-amber-300 truncate">SUKAN RABU</span>
+                <Trophy className={`w-3.5 h-3.5 shrink-0 ${sukanTodayRecords.length > 0 ? 'text-emerald-400' : 'text-amber-400/60'}`} />
+              </div>
+              <div className="text-[10px] mt-1 truncate font-semibold text-amber-100/80">
+                {sukanTodayRecords.length > 0
+                  ? `${sukanTodayRecords.length} Guru Hadir`
+                  : SUKAN_RABU_QR_CONFIG.masaDisplay}
+              </div>
+              <div className="text-[9px] mt-0.5 font-mono font-bold text-emerald-300/80 truncate">
+                {sukanTodayRecords[0] ? sukanTodayRecords[0].masa : 'Kokum Rabu'}
+              </div>
+            </button>
           </div>
         </div>
 
@@ -204,7 +334,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span className="text-[10px] text-amber-100/75">Tarikh: {today}</span>
           </div>
 
-          <div className="divide-y divide-amber-500/20 max-h-48 overflow-y-auto">
+          <div className="divide-y divide-amber-500/20 max-h-56 overflow-y-auto">
             {todayRecords.length === 0 ? (
               <div className="p-4 text-center text-xs text-amber-100/60 italic">
                 Belum ada aktiviti imbasan QR hari ini.
@@ -212,18 +342,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ) : (
               todayRecords.map(rec => (
                 <div key={rec.id} className="p-3 bg-[#240509] hover:bg-[#32070f] transition flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-amber-400 text-[#240509] font-black flex items-center justify-center text-xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-amber-400 text-[#240509] font-black flex items-center justify-center text-xs shrink-0">
                       {rec.guru.charAt(0)}
                     </div>
-                    <div>
-                      <p className="font-bold text-white">{rec.guru}</p>
-                      <p className="text-[11px] text-amber-100/75 font-mono">
-                        Kelas: <strong className="text-amber-300">{rec.kelas}</strong> | Subjek: {rec.subjek}
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{rec.guru}</p>
+                      <p className="text-[11px] text-amber-100/75 font-mono truncate">
+                        Kelas: <strong className="text-amber-300">{rec.kelas}</strong> | {formatSlotBadgeLabel(rec.slotId)} | Subjek: {rec.subjek}
                       </p>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0 ml-2">
                     <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase ${
                       rec.status === 'TEPAT MASA' ? 'bg-emerald-700 text-white' : 'bg-amber-400 text-[#240509]'
                     }`}>

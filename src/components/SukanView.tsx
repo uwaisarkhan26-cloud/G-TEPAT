@@ -204,6 +204,7 @@ export const SukanView: React.FC<SukanViewProps> = ({
 
   const buildScheduleHtml = (schedulesToPrint: ClassScheduleData[]) => {
     const customLogo = StorageService.getCustomLogo();
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const pages = schedulesToPrint.map((sched, idx) => {
       const pdpEndLabel = sched.darjah === 1 ? '12.50 petang' : '01.20 petang';
       const rows = sched.slots.map(slot => `
@@ -251,9 +252,27 @@ export const SukanView: React.FC<SukanViewProps> = ({
           </div>
 
           <div class="signs">
-            <div><div class="sig-label">Disediakan oleh:</div><div class="sig-line">PN. NORADILAH BINTI RIBUT</div><div>Penyelaras Jadual Waktu</div></div>
-            <div><div class="sig-label">Disemak oleh:</div><div class="sig-line">PN. NURTITAH BINTI MEMBUAI</div><div>PK Kurikulum</div></div>
-            <div><div class="sig-label">Disahkan oleh:</div><div class="sig-line">EN. MOHD ZAHARI BIN TIBIN</div><div>Guru Besar SK Kepawa</div></div>
+            <div>
+              <div class="sig-label">Disediakan oleh:</div>
+              <div class="sig-img-wrap"><img src="${origin}/signatures/sign-penyelaras.png" class="sig-img" alt="Tandatangan Penyelaras" /></div>
+              <div class="sig-line">(PN. NORADILAH BINTI RIBUT)</div>
+              <div class="sig-role">Penyelaras</div>
+              <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+            </div>
+            <div>
+              <div class="sig-label">Disemak oleh:</div>
+              <div class="sig-img-wrap"><img src="${origin}/signatures/sign-pk-kurikulum.png" class="sig-img" alt="Tandatangan PK Kurikulum" /></div>
+              <div class="sig-line">(PN. NURTITAH BINTI MEMBUAI)</div>
+              <div class="sig-role">PK Kurikulum</div>
+              <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+            </div>
+            <div>
+              <div class="sig-label">Disahkan oleh:</div>
+              <div class="sig-img-wrap"><img src="${origin}/signatures/sign-guru-besar.png" class="sig-img" alt="Tandatangan Guru Besar" /></div>
+              <div class="sig-line">(EN. MOHD ZAHARI BIN TIBIN)</div>
+              <div class="sig-role">Guru Besar</div>
+              <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+            </div>
           </div>
         </div>
       `;
@@ -282,9 +301,13 @@ export const SukanView: React.FC<SukanViewProps> = ({
     .kokum-row td { background: #fef3c7; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .rehat-row td { background: #fffbeb; font-weight: 800; color: #92400e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .duty-strip { margin-top: 8px; padding: 6px 8px; border: 1px solid #065f46; background: #ecfdf5; border-radius: 6px; font-size: 9px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 14px; font-size: 9.5px; }
-    .sig-label { color: #475569; margin-bottom: 24px; }
-    .sig-line { border-top: 1px solid #0f172a; padding-top: 3px; font-weight: 800; }
+    .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 14px; font-size: 9.5px; }
+    .sig-label { color: #334155; margin-bottom: 4px; font-weight: 600; }
+    .sig-img-wrap { height: 50px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 3px; margin-bottom: 2px; }
+    .sig-img { height: 44px; width: auto; max-width: 140px; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; }
+    .sig-line { border-top: 1px solid #475569; padding-top: 4px; font-weight: 800; }
+    .sig-role { color: #334155; margin-top: 1px; }
+    .sig-school { color: #64748b; margin-top: 1px; }
   </style>
 </head>
 <body>${pages}</body>
@@ -585,13 +608,13 @@ export const SukanView: React.FC<SukanViewProps> = ({
         {/* Footer Signatures Info */}
         <div className="p-5 border-t border-amber-500/20 bg-[#1b0307] flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-amber-200/80 font-medium">
           <div>
-            <strong className="text-white">Disediakan oleh:</strong> Pn. Noradilah Binti Ribut (Penyelaras Jadual Waktu)
+            <strong className="text-white">Disediakan oleh:</strong> Noradilah Binti Ribut (Penyelaras)
           </div>
           <div>
-            <strong className="text-white">Disemak oleh:</strong> Pn. Nurtitah Binti Membuai (PK Kurikulum)
+            <strong className="text-white">Disemak oleh:</strong> Nurtitah Binti Membuai (PK Kurikulum)
           </div>
           <div>
-            <strong className="text-white">Disahkan oleh:</strong> En. Mohd Zahari Bin Tibin (Guru Besar SK Kepawa)
+            <strong className="text-white">Disahkan oleh:</strong> Mohd Zahari Bin Tibin (Guru Besar)
           </div>
         </div>
       </div>

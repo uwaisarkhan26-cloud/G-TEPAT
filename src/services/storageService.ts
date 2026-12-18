@@ -1,6 +1,15 @@
 import { User, ClassItem, SubjectItem, TimetableSlot, AttendanceRecord, SystemSettings, Student } from '../types';
 import { INITIAL_USERS, INITIAL_CLASSES, INITIAL_SUBJECTS, INITIAL_TIMETABLE, OFFICIAL_MASTER_SCHEDULE, getInitialAttendance, INITIAL_SETTINGS, INITIAL_STUDENTS, ADMIN_SECURITY_PASSCODE, ACCEPTED_SECURITY_PASSCODES, TIMETABLE_SCHEMA_VERSION } from '../data/initialData';
 import { getLocalDateString, getLocalTimeString } from '../utils/attendanceTiming';
+import { auth } from '../firebase';
+import {
+  deleteAllAttendanceFromFirestore,
+  deleteAttendanceByDateFromFirestore,
+  deleteAttendanceFromFirestore,
+  updateAttendanceCatatanFirestore,
+  writeAttendanceToFirestore,
+  saveSchoolSettingsToFirestore
+} from './firebaseService';
 
 export const stripTeacherTitle = (name: string): string => {
   if (!name) return '';
@@ -619,6 +628,7 @@ export const StorageService = {
   },
 
   saveAttendanceRecord(rec: Omit<AttendanceRecord, 'id' | 'tarikh' | 'masa'> & { tarikh?: string; masa?: string }): AttendanceRecord {
+    localMutationRevision++;
     const list = this.getAttendance();
     const now = new Date();
     const newRec: AttendanceRecord = {
@@ -634,6 +644,10 @@ export const StorageService = {
     };
     list.unshift(newRec);
     localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(list));
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-attendance-updated'));
+    }
 
     // Only queue for cloud sync if backend is not known to be static/local-only
     if (cloudBackendAvailable !== false) {
@@ -661,58 +675,114 @@ export const StorageService = {
         });
     }
 
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      writeAttendanceToFirestore(newRec, auth.currentUser).catch((err) => {
+        console.error('Firestore attendance write failed:', err);
+      });
+    }
+
     return newRec;
   },
 
+  applyFirestoreAttendanceSnapshot(records: AttendanceRecord[], isAdminAccount: boolean) {
+    let nextRecords: AttendanceRecord[];
+    if (isAdminAccount) {
+      nextRecords = [...records].sort((a, b) =>
+        `${b.tarikh} ${b.masa}`.localeCompare(`${a.tarikh} ${a.masa}`)
+      );
+    } else {
+      const mergedMap = new Map<string, AttendanceRecord>();
+      this.getAttendance().forEach((r) => mergedMap.set(r.id, r));
+      records.forEach((r) => mergedMap.set(r.id, r));
+      nextRecords = Array.from(mergedMap.values()).sort((a, b) =>
+        `${b.tarikh} ${b.masa}`.localeCompare(`${a.tarikh} ${a.masa}`)
+      );
+    }
+    localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(nextRecords));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-attendance-updated'));
+    }
+  },
+
   deleteAttendanceRecord(id: string) {
+    localMutationRevision++;
     const list = this.getAttendance().filter(r => r.id !== id);
     localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(list));
 
-    // Asynchronously delete on Cloud Server
     if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-attendance-updated'));
       fetch(`/api/attendance/${id}`, {
         method: 'DELETE'
       }).catch(() => {});
     }
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      deleteAttendanceFromFirestore(id).catch((err) => {
+        console.error('Firestore delete failed:', err);
+      });
+    }
   },
 
   updateAttendanceRecord(record: AttendanceRecord) {
+    localMutationRevision++;
     const list = this.getAttendance().map(r => r.id === record.id ? record : r);
     localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(list));
 
-    // Asynchronously update on Cloud Server
     if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-attendance-updated'));
       fetch(`/api/attendance/${record.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(record)
       }).catch(() => {});
     }
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      updateAttendanceCatatanFirestore(record.id, record.catatan || '').catch((err) => {
+        console.error('Firestore update failed:', err);
+      });
+    }
   },
 
   cleanTestData() {
+    localMutationRevision++;
     // Clear attendance test/simulation data from local storage
     localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify([]));
 
     // Clear attendance from Cloud Server
     if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-attendance-updated'));
       fetch('/api/attendance/clean-test-data', {
         method: 'POST'
       }).catch(() => {});
     }
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      deleteAllAttendanceFromFirestore().catch((err) => {
+        console.error('Firestore cleanTestData failed:', err);
+      });
+    }
   },
 
   cleanTodayAttendance(dateStr?: string) {
+    localMutationRevision++;
     const today = dateStr || getLocalDateString();
     const list = this.getAttendance().filter(r => r.tarikh !== today);
     localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(list));
 
     if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-attendance-updated'));
       fetch('/api/attendance/clean-today', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ date: today })
       }).catch(() => {});
+    }
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      deleteAttendanceByDateFromFirestore(today).catch((err) => {
+        console.error('Firestore cleanTodayAttendance failed:', err);
+      });
     }
   },
 
@@ -764,17 +834,18 @@ export const StorageService = {
               return { success: true, cloudSyncedCount: json.data.attendance?.length || 0 };
             }
 
-            // Attendance (merge cloud + any pending local records safely)
+            // Attendance (merge cloud + latest local records safely so no scan is lost)
             if (Array.isArray(json.data.attendance)) {
               const isSim = (r: any) => {
                 if (!r || !r.id) return true;
                 const id = String(r.id);
                 return /^rec_0[1-9]$/.test(id) || id === 'rec_10' || id === 'rec_1787717291228_916';
               };
+              const latestLocalAttendance = this.getAttendance();
               const validCloud = json.data.attendance.filter((r: any) => !isSim(r));
               const mergedMap = new Map<string, AttendanceRecord>();
               validCloud.forEach((r: AttendanceRecord) => mergedMap.set(r.id, r));
-              localAttendance.filter(r => !isSim(r)).forEach(r => {
+              latestLocalAttendance.filter(r => !isSim(r)).forEach(r => {
                 if (!mergedMap.has(r.id)) mergedMap.set(r.id, r);
               });
               const merged = Array.from(mergedMap.values()).sort((a, b) =>
@@ -884,6 +955,11 @@ export const StorageService = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)
       }).catch(() => {});
+    }
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      saveSchoolSettingsToFirestore(settings, auth.currentUser).catch((err) => {
+        console.error('Firestore settings write failed:', err);
+      });
     }
   },
 

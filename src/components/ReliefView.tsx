@@ -366,8 +366,14 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     th { background: #4f0917; color: #fef08a; text-transform: uppercase; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     tr:nth-child(even) td { background: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .note { margin-top: 12px; font-size: 10.5px; color: #334155; background: #fffbeb; border: 1px solid #fcd34d; padding: 8px 10px; border-radius: 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .signatures { display: flex; justify-content: space-between; margin-top: 38px; font-size: 11px; }
-    .sig-box { width: 42%; border-top: 1px solid #334155; padding-top: 6px; }
+    .signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 28px; font-size: 10.5px; }
+    .sig-box { padding-top: 4px; }
+    .sig-role-title { color: #334155; font-weight: 600; margin-bottom: 6px; }
+    .sig-img-wrap { height: 58px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 4px; margin-bottom: 3px; }
+    .sig-img { height: 50px; width: auto; max-width: 150px; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; }
+    .sig-line { border-top: 1px solid #475569; padding-top: 5px; line-height: 1.4; }
+    .sig-role { color: #334155; font-weight: 500; }
+    .sig-school { color: #64748b; }
   </style>
 </head>
 <body>
@@ -407,14 +413,31 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   <div class="note"><strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada ${weeklyReliefPlan.totalWeeklySessions || 183} slot</strong>.</div>
   <div class="signatures">
     <div class="sig-box">
-      Disediakan oleh:<br/><br/><br/>
-      <strong>Penyelaras G-TEPAT / Jadual Waktu</strong><br/>
-      SK Kepawa Beaufort
+      <div class="sig-role-title">Disediakan oleh:</div>
+      <div class="sig-img-wrap"><img src="${typeof window !== 'undefined' ? window.location.origin : ''}/signatures/sign-penyelaras.png" class="sig-img" alt="Tandatangan Penyelaras" /></div>
+      <div class="sig-line">
+        <strong>(PN. NORADILAH BINTI RIBUT)</strong><br/>
+        <span class="sig-role">Penyelaras</span><br/>
+        <span class="sig-school">Sekolah Kebangsaan Kepawa</span>
+      </div>
     </div>
     <div class="sig-box">
-      Disahkan oleh:<br/><br/><br/>
-      <strong>MOHD ZAHARI BIN TIBIN</strong><br/>
-      Guru Besar, SK Kepawa Beaufort
+      <div class="sig-role-title">Disemak oleh:</div>
+      <div class="sig-img-wrap"><img src="${typeof window !== 'undefined' ? window.location.origin : ''}/signatures/sign-pk-kurikulum.png" class="sig-img" alt="Tandatangan PK Kurikulum" /></div>
+      <div class="sig-line">
+        <strong>(PN. NURTITAH BINTI MEMBUAI)</strong><br/>
+        <span class="sig-role">PK Kurikulum</span><br/>
+        <span class="sig-school">Sekolah Kebangsaan Kepawa</span>
+      </div>
+    </div>
+    <div class="sig-box">
+      <div class="sig-role-title">Disahkan oleh:</div>
+      <div class="sig-img-wrap"><img src="${typeof window !== 'undefined' ? window.location.origin : ''}/signatures/sign-guru-besar.png" class="sig-img" alt="Tandatangan Guru Besar" /></div>
+      <div class="sig-line">
+        <strong>(EN. MOHD ZAHARI BIN TIBIN)</strong><br/>
+        <span class="sig-role">Guru Besar</span><br/>
+        <span class="sig-school">Sekolah Kebangsaan Kepawa</span>
+      </div>
     </div>
   </div>
 </body>
@@ -469,7 +492,23 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     }
   };
 
-  const handleDownloadPdf = () => {
+  const loadSignatureDataUrl = async (url: string): Promise<string | null> => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const handleDownloadPdf = async () => {
     setIsGeneratingPdf(true);
     try {
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -603,32 +642,45 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
         noteY + 6.2
       );
 
-      // Signatures
-      const sigY = Math.min(noteY + 28, 265);
-      doc.setDrawColor(100, 116, 139);
+      // Signatures (3 Columns: Penyelaras, PK Kurikulum, Guru Besar)
+      const sigY = noteY > 235 ? (doc.addPage(), 35) : noteY + 28;
+      const [sigPenyelaras, sigPk, sigGb] = await Promise.all([
+        loadSignatureDataUrl('/signatures/sign-penyelaras.png'),
+        loadSignatureDataUrl('/signatures/sign-pk-kurikulum.png'),
+        loadSignatureDataUrl('/signatures/sign-guru-besar.png')
+      ]);
+
+      const sigCols = [
+        { x: 14, label: 'Disediakan oleh:', img: sigPenyelaras, w: 27, h: 15, name: '(PN. NORADILAH BINTI RIBUT)', role: 'Penyelaras' },
+        { x: 78, label: 'Disemak oleh:', img: sigPk, w: 29, h: 13.8, name: '(PN. NURTITAH BINTI MEMBUAI)', role: 'PK Kurikulum' },
+        { x: 142, label: 'Disahkan oleh:', img: sigGb, w: 22, h: 15, name: '(EN. MOHD ZAHARI BIN TIBIN)', role: 'Guru Besar' }
+      ];
+
+      doc.setDrawColor(71, 85, 105);
       doc.setLineWidth(0.3);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(51, 65, 85);
 
-      doc.text('Disediakan oleh:', 14, sigY - 14);
-      doc.line(14, sigY, 82, sigY);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(15, 23, 42);
-      doc.text('PENYELARAS G-TEPAT / JADUAL WAKTU', 14, sigY + 4.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(71, 85, 105);
-      doc.text('SK Kepawa, Beaufort', 14, sigY + 9);
-
-      const rightSigX = 115;
-      doc.text('Disahkan oleh:', rightSigX, sigY - 14);
-      doc.line(rightSigX, sigY, pageWidth - 14, sigY);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(15, 23, 42);
-      doc.text('MOHD ZAHARI BIN TIBIN', rightSigX, sigY + 4.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(71, 85, 105);
-      doc.text('Guru Besar, SK Kepawa, Beaufort', rightSigX, sigY + 9);
+      sigCols.forEach((col) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(51, 65, 85);
+        doc.text(col.label, col.x, sigY - 18);
+        if (col.img) {
+          try {
+            doc.addImage(col.img, 'PNG', col.x + 1, sigY - col.h - 1, col.w, col.h);
+          } catch {}
+        }
+        doc.line(col.x, sigY, col.x + 54, sigY);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.2);
+        doc.setTextColor(15, 23, 42);
+        doc.text(col.name, col.x, sigY + 4.5);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(51, 65, 85);
+        doc.text(col.role, col.x, sigY + 8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text('Sekolah Kebangsaan Kepawa', col.x, sigY + 12.5);
+      });
 
       const filename = `JADUAL_I-RELIEF_${selectedDay.toUpperCase()}_SK_KEPAWA_2027.pdf`;
       const pdfBlob = doc.output('blob');
@@ -1094,19 +1146,50 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               </div>
 
               {/* Signature Footer */}
-              <div className="grid grid-cols-2 gap-8 pt-8 text-xs text-slate-800">
-                <div className="space-y-10">
-                  <div>Disediakan oleh:</div>
-                  <div className="border-t border-slate-500 pt-2">
-                    <div className="font-black uppercase">Penyelaras G-TEPAT / Jadual Waktu</div>
-                    <div className="text-slate-600">SK Kepawa Beaufort</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 pt-8 text-xs text-slate-800">
+                <div>
+                  <div className="font-medium text-slate-700 mb-2">Disediakan oleh:</div>
+                  <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
+                    <img
+                      src="/signatures/sign-penyelaras.png"
+                      alt="Tandatangan Penyelaras"
+                      className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
+                    />
+                  </div>
+                  <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                    <div className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NORADILAH BINTI RIBUT)</div>
+                    <div className="text-slate-700 font-medium text-[11px]">Penyelaras</div>
+                    <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
                   </div>
                 </div>
-                <div className="space-y-10">
-                  <div>Disahkan oleh:</div>
-                  <div className="border-t border-slate-500 pt-2">
-                    <div className="font-black uppercase">MOHD ZAHARI BIN TIBIN</div>
-                    <div className="text-slate-600">Guru Besar, SK Kepawa Beaufort</div>
+                <div>
+                  <div className="font-medium text-slate-700 mb-2">Disemak oleh:</div>
+                  <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
+                    <img
+                      src="/signatures/sign-pk-kurikulum.png"
+                      alt="Tandatangan PK Kurikulum"
+                      className="h-[50px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
+                    />
+                  </div>
+                  <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                    <div className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NURTITAH BINTI MEMBUAI)</div>
+                    <div className="text-slate-700 font-medium text-[11px]">PK Kurikulum</div>
+                    <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
+                  </div>
+                </div>
+                <div>
+                  <div className="font-medium text-slate-700 mb-2">Disahkan oleh:</div>
+                  <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
+                    <img
+                      src="/signatures/sign-guru-besar.png"
+                      alt="Tandatangan Guru Besar"
+                      className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
+                    />
+                  </div>
+                  <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                    <div className="font-extrabold uppercase text-[11px] text-slate-900">(EN. MOHD ZAHARI BIN TIBIN)</div>
+                    <div className="text-slate-700 font-medium text-[11px]">Guru Besar</div>
+                    <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
                   </div>
                 </div>
               </div>
