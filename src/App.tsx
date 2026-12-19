@@ -383,28 +383,31 @@ export default function App() {
     let rawIdentifier = (identifier || '').trim();
     const rawPass = (pass || '').trim();
 
-    // Support matching by: email, username, full name, first/partial name, or role keywords
+    // Support matching by: email, username, full name (with or without title), first/partial name, or role keywords
     const cleanEmail = rawIdentifier.toLowerCase();
     const cleanUsername = cleanEmail.replace('@moe-dl.edu.my', '').trim();
+    const cleanNameNoTitle = stripTeacherTitle(rawIdentifier).toLowerCase();
 
     // Re-fetch users freshly from StorageService to guarantee up-to-date master state
     const currentUsers = StorageService.getUsers();
     
-    let user = currentUsers.find(
-      u => u.email.trim().toLowerCase() === cleanEmail ||
-           u.username.trim().toLowerCase() === cleanUsername ||
-           u.username.trim().toLowerCase() === cleanEmail ||
-           u.email.trim().toLowerCase() === `${cleanUsername}@moe-dl.edu.my` ||
-           u.nama.trim().toLowerCase() === cleanEmail ||
-           cleanEmail.length >= 3 && u.nama.trim().toLowerCase().includes(cleanEmail)
-    ) || INITIAL_USERS.find(
-      u => u.email.trim().toLowerCase() === cleanEmail ||
-           u.username.trim().toLowerCase() === cleanUsername ||
-           u.username.trim().toLowerCase() === cleanEmail ||
-           u.email.trim().toLowerCase() === `${cleanUsername}@moe-dl.edu.my` ||
-           u.nama.trim().toLowerCase() === cleanEmail ||
-           cleanEmail.length >= 3 && u.nama.trim().toLowerCase().includes(cleanEmail)
-    );
+    const matchesUser = (u: User) => {
+      const uEmail = u.email.trim().toLowerCase();
+      const uUser = u.username.trim().toLowerCase();
+      const uNama = u.nama.trim().toLowerCase();
+      const uNamaNoTitle = stripTeacherTitle(u.nama).toLowerCase();
+      return (
+        uEmail === cleanEmail ||
+        uUser === cleanUsername ||
+        uUser === cleanEmail ||
+        uEmail === `${cleanUsername}@moe-dl.edu.my` ||
+        uNama === cleanEmail ||
+        (cleanNameNoTitle.length >= 3 && uNamaNoTitle.includes(cleanNameNoTitle)) ||
+        (cleanEmail.length >= 3 && uNama.includes(cleanEmail))
+      );
+    };
+
+    let user = currentUsers.find(matchesUser) || INITIAL_USERS.find(matchesUser);
 
     // Support convenient keywords: admin, gb, pk, pentadbir, penyelaras, guru
     if (!user) {
@@ -990,6 +993,11 @@ export default function App() {
               onRefresh={handleManualRefresh}
               isRefreshing={isSyncing}
               onQuickCheckIn={handleScanSuccess}
+              isFirebaseConnected={Boolean(firebaseUser && firebaseUser.emailVerified)}
+              onConnectFirebase={async () => {
+                const res = await handleGoogleLogin();
+                showToast(res.message, res.success ? 'success' : 'warning');
+              }}
             />
           )}
 
@@ -1062,6 +1070,11 @@ export default function App() {
               onScanSuccess={handleScanSuccess}
               records={attendance}
               toleransiMinit={settings?.toleransi_lewat_minit || 5}
+              isFirebaseConnected={Boolean(firebaseUser && firebaseUser.emailVerified)}
+              onConnectFirebase={async () => {
+                const res = await handleGoogleLogin();
+                showToast(res.message, res.success ? 'success' : 'warning');
+              }}
             />
           )}
 

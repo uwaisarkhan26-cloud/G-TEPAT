@@ -25,6 +25,8 @@ interface ScanQrViewProps {
   onScanSuccess: (className: string) => void;
   records?: AttendanceRecord[];
   toleransiMinit?: number;
+  isFirebaseConnected?: boolean;
+  onConnectFirebase?: () => void;
 }
 
 export const ScanQrView: React.FC<ScanQrViewProps> = ({
@@ -32,7 +34,9 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
   session,
   onScanSuccess,
   records = [],
-  toleransiMinit = 5
+  toleransiMinit = 5,
+  isFirebaseConnected = false,
+  onConnectFirebase
 }) => {
   const [nowTime, setNowTime] = useState<Date>(() => new Date());
   const [scannerActive, setScannerActive] = useState(false);
@@ -370,6 +374,32 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
         <p className="text-[11px] sm:text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
           Halakan kamera ke <strong>Poster Kod QR di pintu kelas</strong> semasa masuk untuk merekod kehadiran tepat pada masanya.
         </p>
+
+        {/* Firebase Live Sync Indicator for Cross-Device Monitoring */}
+        {isFirebaseConnected ? (
+          <div className="mt-3 px-3 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-bold max-w-xl mx-auto flex items-center justify-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span>Segerak Live Aktif — Imbasan QR terus masuk ke Monitoring Live Admin.</span>
+          </div>
+        ) : (
+          <div className="mt-3 p-3 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-left max-w-xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="text-[11px] leading-snug">
+              <div className="font-black">Mod Setempat (Belum Sambung Firebase Live)</div>
+              <div className="text-amber-900 mt-0.5">
+                Log masuk dengan butang Google/DELIMa supaya imbasan QR terus dihantar ke Monitoring Live Admin.
+              </div>
+            </div>
+            {onConnectFirebase && (
+              <button
+                type="button"
+                onClick={onConnectFirebase}
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black shrink-0 cursor-pointer transition"
+              >
+                Sambung Google / DELIMa
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Live Scan Window Indicator (±5 Minutes Around 07:00 & Slot Start) */}
         <div className={`mt-3.5 p-3 rounded-2xl border text-left max-w-xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 ${

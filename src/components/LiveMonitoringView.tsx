@@ -47,6 +47,8 @@ interface LiveMonitoringViewProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
   onQuickCheckIn?: (className: string) => void;
+  isFirebaseConnected?: boolean;
+  onConnectFirebase?: () => void;
 }
 
 export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
@@ -60,7 +62,9 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
   onOpenQrModal,
   onRefresh,
   isRefreshing = false,
-  onQuickCheckIn
+  onQuickCheckIn,
+  isFirebaseConnected = false,
+  onConnectFirebase
 }) => {
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -167,15 +171,18 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
 
   const todayDateStr = getLocalDateString(currentTime);
 
-  // Filter records for today (or fallback to latest if demo data spans past days)
+  // Filter records for today (or fallback to latest if demo data spans past days), newest first
   const todayRecords = useMemo(() => {
+    const sortNewestFirst = (list: AttendanceRecord[]) =>
+      [...list].sort((a, b) => `${b.tarikh} ${b.masa}`.localeCompare(`${a.tarikh} ${a.masa}`));
+
     const directToday = records.filter(r => r.tarikh === todayDateStr);
-    if (directToday.length > 0) return directToday;
-    // If today is a weekend or no scans today yet in demo, pick records from the latest recorded date
+    if (directToday.length > 0) return sortNewestFirst(directToday);
+    // If today is a weekend or no scans today yet, pick records from the latest recorded date
     if (records.length > 0) {
       const dates = Array.from(new Set(records.map(r => r.tarikh))).sort().reverse();
       const latestDate = dates[0];
-      return records.filter(r => r.tarikh === latestDate);
+      return sortNewestFirst(records.filter(r => r.tarikh === latestDate));
     }
     return [];
   }, [records, todayDateStr]);
@@ -239,9 +246,9 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
   // Per-Class Real-Time Status Computation
   const classStatusList = useMemo(() => {
     return classes.map(cls => {
-      // Find latest attendance record for this class today
+      // Find latest attendance record for this class today (todayRecords is sorted newest-first)
       const classRecords = todayRecords.filter(r => r.kelas.trim().toLowerCase() === cls.nama.trim().toLowerCase());
-      const latestRecord = classRecords.length > 0 ? classRecords[classRecords.length - 1] : null;
+      const latestRecord = classRecords.length > 0 ? classRecords[0] : null;
 
       // Scheduled item right now for this class
       const activeSlotId = currentSlotEstimate.slot;
@@ -269,25 +276,22 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
     });
   }, [classes, todayRecords, daySchedule, currentSlotEstimate.slot]);
 
-  // Filtered live feed records
+  // Filtered live feed records (newest live scan on top)
   const filteredFeed = useMemo(() => {
-    return todayRecords
-      .filter(r => {
-        if (filterClass !== 'all' && r.kelas !== filterClass) return false;
-        if (filterStatus !== 'all' && r.status !== filterStatus) return false;
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          return (
-            r.guru.toLowerCase().includes(q) ||
-            r.kelas.toLowerCase().includes(q) ||
-            r.subjek.toLowerCase().includes(q) ||
-            (r.catatan && r.catatan.toLowerCase().includes(q))
-          );
-        }
-        return true;
-      })
-      .slice()
-      .reverse();
+    return todayRecords.filter(r => {
+      if (filterClass !== 'all' && r.kelas !== filterClass) return false;
+      if (filterStatus !== 'all' && r.status !== filterStatus) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          r.guru.toLowerCase().includes(q) ||
+          r.kelas.toLowerCase().includes(q) ||
+          r.subjek.toLowerCase().includes(q) ||
+          (r.catatan && r.catatan.toLowerCase().includes(q))
+        );
+      }
+      return true;
+    });
   }, [todayRecords, filterClass, filterStatus, searchQuery]);
 
   return (
@@ -409,6 +413,30 @@ export const LiveMonitoringView: React.FC<LiveMonitoringViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Firebase Live Sync Notice when logged in with local password only */}
+      {!isFirebaseConnected && (
+        <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-start gap-2.5 text-xs">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-black">Pemantauan Setempat Sahaja (Firebase Live Belum Aktif)</div>
+              <p className="text-[11px] text-amber-900 mt-0.5">
+                Untuk menerima imbasan QR guru dari telefon lain secara langsung, sambungkan akaun Google/DELIMa Pentadbir.
+              </p>
+            </div>
+          </div>
+          {onConnectFirebase && (
+            <button
+              type="button"
+              onClick={onConnectFirebase}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shrink-0 cursor-pointer transition shadow-sm"
+            >
+              Aktifkan Firebase Live
+            </button>
+          )}
+        </div>
+      )}
 
       {/* KPI Stats Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
