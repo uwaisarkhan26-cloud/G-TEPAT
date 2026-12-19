@@ -259,9 +259,20 @@ export default function App() {
       }
     };
 
+    const handleFirestoreWriteError = (e: Event) => {
+      const detail = (e as CustomEvent<string>)?.detail || '';
+      showToast(
+        detail.includes('permission') || detail.includes('PERMISSION_DENIED')
+          ? 'Rekod disimpan di peranti, tetapi kebenaran Firestore menolak muat naik. Sila log masuk semula dengan Google/DELIMa.'
+          : 'Rekod disimpan di peranti, namun segerak Firebase tergendala sementara.',
+        'warning'
+      );
+    };
+
     window.addEventListener('online', handleOnlineReconnect);
     window.addEventListener('storage', handleStorageChange);
     window.addEventListener('gtepat-attendance-updated', handleLocalAttendanceEvent);
+    window.addEventListener('gtepat-firestore-write-error', handleFirestoreWriteError);
     window.addEventListener('focus', handleVisibilityOrFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
@@ -270,6 +281,7 @@ export default function App() {
       window.removeEventListener('online', handleOnlineReconnect);
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('gtepat-attendance-updated', handleLocalAttendanceEvent);
+      window.removeEventListener('gtepat-firestore-write-error', handleFirestoreWriteError);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
@@ -535,16 +547,13 @@ export default function App() {
 
       sessionStorage.setItem('gtepat_authenticated_session_v6', JSON.stringify(newSession));
       localStorage.setItem('gtepat_remembered_session', JSON.stringify(newSession));
-      setSession(newSession);
+      setFirebaseUser(fbUser);
       setIsFirebaseAdmin(isFbAdmin);
+      setAuthReady(true);
+      setSession(newSession);
 
       if (pendingScanClass) {
-        const targetClass = pendingScanClass;
-        setPendingScanClass(null);
-        setTimeout(() => {
-          handleScanSuccessWithSession(targetClass, newSession);
-        }, 500);
-        return { success: true, message: `Segerak Firebase aktif! Kehadiran kelas ${targetClass} disahkan.` };
+        return { success: true, message: `Segerak Firebase aktif! Mengesahkan kehadiran kelas ${pendingScanClass}...` };
       }
 
       const isUserAdmin = effectiveRole === 'admin' || effectiveRole === 'pentadbir' || effectiveRole === 'penyelaras';
@@ -575,7 +584,11 @@ export default function App() {
     showToast('Anda telah berjaya log keluar dari sistem G-TEPAT.', 'info');
   };
 
-  const handleScanSuccessWithSession = async (className: string, currentSession: SessionData) => {
+  const handleScanSuccessWithSession = async (
+    className: string,
+    currentSession: SessionData,
+    stayOnMonitoring = false
+  ) => {
     const now = new Date();
     const todayDate = getLocalDateString(now);
     const days: Array<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'> = ['Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat'];
@@ -683,7 +696,7 @@ export default function App() {
         showToast(`Kehadiran Sukan & Permainan (Rabu) direkodkan selepas jam 08:00 pagi.`, 'warning');
       }
 
-      setCurrentTab(isAdm ? 'dashboard' : 'scan-qr');
+      setCurrentTab(isAdm ? (stayOnMonitoring ? 'monitoring-live' : 'dashboard') : 'scan-qr');
       return;
     }
 
@@ -731,7 +744,7 @@ export default function App() {
     }
     
     if (isAdm) {
-      setCurrentTab('dashboard');
+      setCurrentTab(stayOnMonitoring ? 'monitoring-live' : 'dashboard');
     } else {
       setCurrentTab('scan-qr');
     }
@@ -739,7 +752,7 @@ export default function App() {
 
   const handleScanSuccess = (className: string) => {
     if (!session) return;
-    handleScanSuccessWithSession(className, session);
+    handleScanSuccessWithSession(className, session, currentTab === 'monitoring-live');
   };
 
   // Auto-process pending URL QR scan when user already has an active remembered session

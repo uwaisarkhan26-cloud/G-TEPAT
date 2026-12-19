@@ -39,6 +39,7 @@ const KEYS = {
 let localMutationRevision = 0;
 let activeSyncPromise: Promise<{ success: boolean; cloudSyncedCount: number }> | null = null;
 let cloudBackendAvailable: boolean | null = null;
+const pendingFirestoreIds = new Set<string>();
 
 export const StorageService = {
   init() {
@@ -687,18 +688,43 @@ export const StorageService = {
     }
 
     if (auth.currentUser && auth.currentUser.emailVerified) {
-      writeAttendanceToFirestore(newRec, auth.currentUser).catch((err) => {
-        console.error('Firestore attendance write failed:', err);
-      });
+      pendingFirestoreIds.add(newRec.id);
+      writeAttendanceToFirestore(newRec, auth.currentUser)
+        .then(() => {
+          pendingFirestoreIds.delete(newRec.id);
+        })
+        .catch((err) => {
+          console.error('Firestore attendance write failed:', err);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('gtepat-firestore-write-error', {
+                detail: err instanceof Error ? err.message : String(err)
+              })
+            );
+          }
+        });
     }
 
     return newRec;
   },
 
   applyFirestoreAttendanceSnapshot(records: AttendanceRecord[], isAdminAccount: boolean) {
+    const incomingIds = new Set(records.map((r) => r.id));
+    incomingIds.forEach((id) => pendingFirestoreIds.delete(id));
+
     let nextRecords: AttendanceRecord[];
     if (isAdminAccount) {
-      nextRecords = [...records].sort((a, b) =>
+      const mergedMap = new Map<string, AttendanceRecord>();
+      records.forEach((r) => mergedMap.set(r.id, r));
+      // Keep any locally scanned record whose Firestore write is still in-flight or failed
+      if (pendingFirestoreIds.size > 0) {
+        this.getAttendance().forEach((r) => {
+          if (pendingFirestoreIds.has(r.id) && !mergedMap.has(r.id)) {
+            mergedMap.set(r.id, r);
+          }
+        });
+      }
+      nextRecords = Array.from(mergedMap.values()).sort((a, b) =>
         `${b.tarikh} ${b.masa}`.localeCompare(`${a.tarikh} ${a.masa}`)
       );
     } else {
@@ -870,8 +896,9 @@ export const StorageService = {
               return { success: true, cloudSyncedCount: json.data.attendance?.length || 0 };
             }
 
-            // Attendance (merge cloud + latest local records safely so no scan is lost)
-            if (Array.isArray(json.data.attendance)) {
+            // Attendance: when Firebase Live is signed in, Firestore onSnapshot is authoritative (do not re-import stale /api/sync history)
+            const isFirebaseLiveActive = Boolean(auth.currentUser && auth.currentUser.emailVerified);
+            if (!isFirebaseLiveActive && Array.isArray(json.data.attendance)) {
               const isSim = (r: any) => {
                 if (!r || !r.id) return true;
                 const id = String(r.id);

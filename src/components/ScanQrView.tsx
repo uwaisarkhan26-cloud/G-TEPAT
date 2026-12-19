@@ -160,7 +160,11 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
     }
     
     setTimeout(() => {
-      onScanSuccess(resolvedClassName);
+      try {
+        onScanSuccess(resolvedClassName);
+      } finally {
+        setIsProcessing(false);
+      }
     }, 700);
   }, [classes, isProcessing, onScanSuccess]);
 
