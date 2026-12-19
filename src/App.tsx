@@ -53,6 +53,7 @@ import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth } from './firebase';
 import {
   ensureFirebaseUserProfile,
+  loadSchoolMasterDataFromFirestore,
   loadSchoolSettingsFromFirestore,
   matchGoogleUserToSchoolAccount,
   resolveFirebaseAdminStatus,
@@ -60,6 +61,7 @@ import {
   signOutFirebase,
   subscribeAttendanceLive
 } from './services/firebaseService';
+import { getCurrentGpsPosition, getDistanceMeters } from './utils/gpsHelper';
 
 export default function App() {
   const [session, setSession] = useState<SessionData | null>(null);
@@ -289,6 +291,33 @@ export default function App() {
                 const merged = { ...StorageService.getSettings(), ...cloudSettings };
                 localStorage.setItem('gtepat_system_settings_v10', JSON.stringify(merged));
                 setSettings(merged);
+              }
+            })
+            .catch(() => {});
+
+          Promise.all([
+            loadSchoolMasterDataFromFirestore<ClassItem>('classes'),
+            loadSchoolMasterDataFromFirestore<SubjectItem>('subjects'),
+            loadSchoolMasterDataFromFirestore<TimetableSlot>('timetable')
+          ])
+            .then(([clsDoc, sbjDoc, ttDoc]) => {
+              let updated = false;
+              if (clsDoc?.items?.length) {
+                StorageService.applyFirestoreMasterData('classes', clsDoc.items);
+                updated = true;
+              }
+              if (sbjDoc?.items?.length) {
+                StorageService.applyFirestoreMasterData('subjects', sbjDoc.items);
+                updated = true;
+              }
+              if (ttDoc?.items?.length) {
+                StorageService.applyFirestoreMasterData('timetable', ttDoc.items);
+                updated = true;
+              }
+              if (updated) {
+                setClasses(StorageService.getClasses());
+                setSubjects(StorageService.getSubjects());
+                setTimetable(StorageService.getTimetable());
               }
             })
             .catch(() => {});
@@ -543,12 +572,46 @@ export default function App() {
     showToast('Anda telah berjaya log keluar dari sistem G-TEPAT.', 'info');
   };
 
-  const handleScanSuccessWithSession = (className: string, currentSession: SessionData) => {
+  const handleScanSuccessWithSession = async (className: string, currentSession: SessionData) => {
     const now = new Date();
     const todayDate = getLocalDateString(now);
     const days: Array<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'> = ['Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat'];
     const dayIndex = now.getDay();
+    const isWeekend = dayIndex === 0 || dayIndex === 6;
     const currentDay = (dayIndex >= 1 && dayIndex <= 5) ? days[dayIndex - 1] : 'Isnin';
+
+    // Optional weekend guard (configured in Tetapan Sistem)
+    if (settings?.sekat_hujung_minggu && isWeekend) {
+      showToast(
+        'Imbasan hari Sabtu/Ahad disekat oleh pentadbir. Sila hubungi Admin jika ada aktiviti khas.',
+        'warning'
+      );
+      return;
+    }
+
+    // Optional GPS Geofencing check (configured in Tetapan Sistem)
+    if (
+      settings?.gps_enabled &&
+      typeof settings.gps_lat === 'number' &&
+      typeof settings.gps_lng === 'number'
+    ) {
+      try {
+        const pos = await getCurrentGpsPosition();
+        const radius = Number(settings.gps_radius_m) || 250;
+        const dist = getDistanceMeters(pos.lat, pos.lng, settings.gps_lat, settings.gps_lng);
+        if (dist > radius) {
+          showToast(
+            `Lokasi anda di luar kawasan SK Kepawa (${dist}m dari sekolah; had dibenarkan ${radius}m).`,
+            'error'
+          );
+          return;
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal mengesahkan lokasi GPS semasa.';
+        showToast(msg, 'error');
+        return;
+      }
+    }
 
     const toleranceMins = settings?.toleransi_lewat_minit || 5;
     const timing = evaluateScanTiming(now, toleranceMins, 5);
@@ -810,6 +873,7 @@ export default function App() {
         onClose={() => setIsFormalReportOpen(false)}
         records={attendance}
         settings={settings}
+        onShowToast={showToast}
       />
 
       {/* Class QR Code Fullscreen Modal */}
@@ -872,7 +936,7 @@ export default function App() {
           }}
         />
 
-        <div className="p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto flex-grow">
+        <div className="p-2.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto flex-grow">
           <PwaInstallBanner />
 
           {/* Access Restriction Notice for Non-Admin trying to access restricted views */}
@@ -986,6 +1050,7 @@ export default function App() {
               timetable={timetable}
               users={users}
               classes={classes}
+              settings={settings}
               onShowToast={showToast}
             />
           )}
@@ -1020,6 +1085,8 @@ export default function App() {
               isRefreshing={isSyncing}
               onShowToast={showToast}
               onOpenFormalPrintModal={() => setIsFormalReportOpen(true)}
+              firebaseUser={firebaseUser}
+              isFirebaseAdmin={isFirebaseAdmin}
             />
           )}
 
@@ -1073,7 +1140,7 @@ export default function App() {
         )}
 
         {/* Mobile Sticky Bottom Navigation Bar - compact single-row, clear touch targets */}
-        <nav className="no-print md:hidden fixed bottom-0 left-0 right-0 bg-[#220409]/95 backdrop-blur-md border-t border-amber-500/35 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] z-40 shadow-2xl">
+        <nav className="no-print md:hidden fixed bottom-0 left-0 right-0 bg-[#220409]/98 backdrop-blur-md border-t border-amber-500/35 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-50 shadow-2xl">
           {!isAdmin ? (
             <div className="grid grid-cols-3 items-center gap-1">
               <button

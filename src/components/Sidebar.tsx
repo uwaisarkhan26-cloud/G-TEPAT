@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   LayoutDashboard, 
   Users, 
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { SessionData } from '../types';
 import { SchoolLogo } from './SchoolLogo';
+import { StorageService } from '../services/storageService';
 
 interface SidebarProps {
   currentTab: string;
@@ -47,6 +48,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile
 }) => {
   const isAdminOrPk = session.role === 'admin' || session.role === 'pentadbir' || session.role === 'penyelaras';
+  const [coordinatorPhoto, setCoordinatorPhoto] = useState<string | null>(() => StorageService.getCoordinatorPhoto());
+
+  useEffect(() => {
+    const syncPhoto = () => setCoordinatorPhoto(StorageService.getCoordinatorPhoto());
+    window.addEventListener('gtepat-coordinator-photo-updated', syncPhoto);
+    window.addEventListener('storage', syncPhoto);
+    return () => {
+      window.removeEventListener('gtepat-coordinator-photo-updated', syncPhoto);
+      window.removeEventListener('storage', syncPhoto);
+    };
+  }, []);
 
   const navItems = isAdminOrPk
     ? [
@@ -114,10 +126,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* User Card */}
-        <div className="p-4 border-b border-amber-500/25 bg-[#2e070e]">
+        <div className="p-4 border-b border-amber-500/25 bg-[#2e070e] space-y-2.5">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-amber-400 to-amber-500 text-[#240509] font-black flex items-center justify-center text-xs shadow-md shadow-amber-500/20 border border-amber-200">
-              {session.nama.charAt(0)}
+            <div
+              onClick={isAdminOrPk ? () => handleItemClick('tetapan') : undefined}
+              title={isAdminOrPk ? 'Klik untuk urus Gambar Penyelaras di Tetapan Sistem' : undefined}
+              className={`w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-400 to-amber-500 text-[#240509] font-black flex items-center justify-center text-xs shadow-md shadow-amber-500/20 border border-amber-200 overflow-hidden flex-shrink-0 ${
+                isAdminOrPk ? 'cursor-pointer hover:ring-2 hover:ring-amber-300 transition' : ''
+              }`}
+            >
+              {coordinatorPhoto && session.role === 'penyelaras' ? (
+                <img
+                  src={coordinatorPhoto}
+                  alt="Gambar Penyelaras G-TEPAT"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                session.nama.charAt(0)
+              )}
             </div>
             <div className="overflow-hidden">
               <p className="text-xs font-black text-white truncate">{session.nama}</p>
@@ -131,6 +157,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             </div>
           </div>
+
+          {isAdminOrPk && session.role !== 'penyelaras' && (
+            <button
+              type="button"
+              onClick={() => handleItemClick('tetapan')}
+              className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-[#1f0408]/80 hover:bg-[#3a0a12] border border-amber-500/25 transition text-left cursor-pointer"
+              title="Urus Gambar Penyelaras G-TEPAT di Tetapan Sistem"
+            >
+              <div className="w-8 h-8 rounded-xl overflow-hidden bg-amber-500/15 border border-amber-400/40 flex items-center justify-center flex-shrink-0">
+                {coordinatorPhoto ? (
+                  <img
+                    src={coordinatorPhoto}
+                    alt="Gambar Penyelaras G-TEPAT"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User className="w-4 h-4 text-amber-300" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-black text-amber-300 uppercase tracking-wide leading-tight">
+                  Penyelaras G-TEPAT
+                </p>
+                <p className="text-[9.5px] text-amber-100/85 truncate leading-tight">
+                  Noradilah Binti Ribut
+                </p>
+              </div>
+            </button>
+          )}
         </div>
 
         {/* Nav Links */}

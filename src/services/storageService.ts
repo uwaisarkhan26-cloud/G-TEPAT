@@ -6,6 +6,7 @@ import {
   deleteAllAttendanceFromFirestore,
   deleteAttendanceByDateFromFirestore,
   deleteAttendanceFromFirestore,
+  saveSchoolMasterDataToFirestore,
   updateAttendanceCatatanFirestore,
   writeAttendanceToFirestore,
   saveSchoolSettingsToFirestore
@@ -29,6 +30,7 @@ const KEYS = {
   SETTINGS: 'gtepat_system_settings_v10',
   SESSION: 'gtepat_authenticated_session_v10',
   CUSTOM_LOGO: 'gtepat_custom_school_logo_v10',
+  COORDINATOR_PHOTO: 'gtepat_coordinator_photo_v10',
   STUDENTS: 'gtepat_students_v10',
   PASSCODE: 'gtepat_admin_passcode_v10',
   OFFLINE_QUEUE: 'gtepat_offline_sync_queue_v10'
@@ -336,6 +338,9 @@ export const StorageService = {
   saveClasses(classes: ClassItem[]) {
     localMutationRevision++;
     localStorage.setItem(KEYS.CLASSES, JSON.stringify(classes));
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      saveSchoolMasterDataToFirestore('classes', TIMETABLE_SCHEMA_VERSION, classes, auth.currentUser).catch(() => {});
+    }
   },
 
   addClass(classData: Omit<ClassItem, 'id' | 'qr_code'>): ClassItem {
@@ -447,6 +452,9 @@ export const StorageService = {
   saveSubjects(subjects: SubjectItem[]) {
     localMutationRevision++;
     localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(subjects));
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      saveSchoolMasterDataToFirestore('subjects', TIMETABLE_SCHEMA_VERSION, subjects, auth.currentUser).catch(() => {});
+    }
   },
 
   addSubject(data: Omit<SubjectItem, 'id'>): SubjectItem {
@@ -511,6 +519,9 @@ export const StorageService = {
   saveTimetable(list: TimetableSlot[]) {
     localMutationRevision++;
     localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(list));
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      saveSchoolMasterDataToFirestore('timetable', TIMETABLE_SCHEMA_VERSION, list, auth.currentUser).catch(() => {});
+    }
   },
 
   resetTimetableToOfficial(): TimetableSlot[] {
@@ -786,8 +797,33 @@ export const StorageService = {
     }
   },
 
+  applyFirestoreMasterData(docType: 'classes' | 'subjects' | 'timetable', items: unknown[]) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    if (docType === 'classes') localStorage.setItem(KEYS.CLASSES, JSON.stringify(items));
+    if (docType === 'subjects') localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(items));
+    if (docType === 'timetable') localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(items));
+  },
+
+  mergeFirestoreAttendanceRecords(records: AttendanceRecord[]) {
+    if (!Array.isArray(records) || records.length === 0) return;
+    const mergedMap = new Map<string, AttendanceRecord>();
+    this.getAttendance().forEach((r) => mergedMap.set(r.id, r));
+    records.forEach((r) => mergedMap.set(r.id, r));
+    const merged = Array.from(mergedMap.values()).sort((a, b) =>
+      `${b.tarikh} ${b.masa}`.localeCompare(`${a.tarikh} ${a.masa}`)
+    );
+    localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(merged));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-attendance-updated'));
+    }
+  },
+
   async syncWithCloud(): Promise<{ success: boolean; cloudSyncedCount: number }> {
     if (typeof window === 'undefined' || !navigator.onLine) {
+      return { success: false, cloudSyncedCount: 0 };
+    }
+    // Skip redundant /api/sync requests once static hosting (e.g. Netlify) is detected
+    if (cloudBackendAvailable === false) {
       return { success: false, cloudSyncedCount: 0 };
     }
     if (activeSyncPromise) {
@@ -992,6 +1028,28 @@ export const StorageService = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customLogo: null })
       }).catch(() => {});
+    }
+  },
+
+  getCoordinatorPhoto(): string | null {
+    try {
+      return localStorage.getItem(KEYS.COORDINATOR_PHOTO) || null;
+    } catch {
+      return null;
+    }
+  },
+
+  saveCoordinatorPhoto(dataUrl: string) {
+    localStorage.setItem(KEYS.COORDINATOR_PHOTO, dataUrl);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-coordinator-photo-updated'));
+    }
+  },
+
+  removeCoordinatorPhoto() {
+    localStorage.removeItem(KEYS.COORDINATOR_PHOTO);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-coordinator-photo-updated'));
     }
   },
 

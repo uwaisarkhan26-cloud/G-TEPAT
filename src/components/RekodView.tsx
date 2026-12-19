@@ -22,6 +22,8 @@ import { StorageService } from '../services/storageService';
 import { SUKAN_RABU_QR_CONFIG } from '../data/initialData';
 import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
 import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
+import { User as FirebaseUser } from 'firebase/auth';
+import { fetchAttendanceByDateRangeFromFirestore } from '../services/firebaseService';
 
 interface RekodViewProps {
   records: AttendanceRecord[];
@@ -33,6 +35,8 @@ interface RekodViewProps {
   isRefreshing?: boolean;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
   onOpenFormalPrintModal: () => void;
+  firebaseUser?: FirebaseUser | null;
+  isFirebaseAdmin?: boolean;
 }
 
 export const RekodView: React.FC<RekodViewProps> = ({
@@ -44,7 +48,9 @@ export const RekodView: React.FC<RekodViewProps> = ({
   onRefresh,
   isRefreshing = false,
   onShowToast,
-  onOpenFormalPrintModal
+  onOpenFormalPrintModal,
+  firebaseUser = null,
+  isFirebaseAdmin = false
 }) => {
   const [localRefreshing, setLocalRefreshing] = useState(false);
   const [isAddManualOpen, setIsAddManualOpen] = useState(false);
@@ -54,7 +60,15 @@ export const RekodView: React.FC<RekodViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [selectedClass, setSelectedClass] = useState<string>('all');
+  const [dayTypeFilter, setDayTypeFilter] = useState<'all' | 'pdp' | 'weekend'>('all');
   const [viewScope, setViewScope] = useState<'all' | 'mine'>('all');
+  const [archiveStart, setArchiveStart] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(1);
+    return getLocalDateString(d);
+  });
+  const [archiveEnd, setArchiveEnd] = useState<string>(() => getLocalDateString());
+  const [isLoadingArchive, setIsLoadingArchive] = useState(false);
 
   // Selected Record for Edit, Slip or Delete
   const [activeRecord, setActiveRecord] = useState<AttendanceRecord | null>(null);
@@ -75,11 +89,20 @@ export const RekodView: React.FC<RekodViewProps> = ({
   const [editStatus, setEditStatus] = useState<'TEPAT MASA' | 'LEWAT'>('TEPAT MASA');
   const [editCatatan, setEditCatatan] = useState('');
 
+  const isWeekendDate = (dateStr: string): boolean => {
+    const parts = (dateStr || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return false;
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    return d.getDay() === 0 || d.getDay() === 6;
+  };
+
   const filteredRecords = sortAttendanceChronologically(
     records.filter(r => {
       if (viewScope === 'mine' && r.guru !== session.nama) return false;
       if (selectedStatus !== 'all' && r.status !== selectedStatus) return false;
       if (selectedClass !== 'all' && r.kelas !== selectedClass) return false;
+      if (dayTypeFilter === 'pdp' && isWeekendDate(r.tarikh)) return false;
+      if (dayTypeFilter === 'weekend' && !isWeekendDate(r.tarikh)) return false;
       if (searchQuery.trim() !== '') {
         const q = searchQuery.toLowerCase();
         const matchGuru = r.guru.toLowerCase().includes(q);
@@ -95,6 +118,37 @@ export const RekodView: React.FC<RekodViewProps> = ({
     }),
     'desc'
   );
+
+  const handleLoadArchiveRange = async () => {
+    if (!firebaseUser || !firebaseUser.emailVerified) {
+      onShowToast('Sila log masuk Google / DELIMa (Firebase Live) untuk menarik rekod arkib awan.', 'warning');
+      return;
+    }
+    if (!archiveStart || !archiveEnd || archiveStart > archiveEnd) {
+      onShowToast('Sila pilih julat tarikh Dari dan Hingga yang sah.', 'warning');
+      return;
+    }
+    setIsLoadingArchive(true);
+    try {
+      const fetched = await fetchAttendanceByDateRangeFromFirestore(
+        firebaseUser,
+        isFirebaseAdmin,
+        archiveStart,
+        archiveEnd
+      );
+      if (fetched.length > 0) {
+        StorageService.mergeFirestoreAttendanceRecords(fetched);
+        onRefresh(true);
+        onShowToast(`Berjaya memuatkan ${fetched.length} rekod arkib (${archiveStart} – ${archiveEnd}).`, 'success');
+      } else {
+        onShowToast(`Tiada rekod ditemui dalam julat ${archiveStart} – ${archiveEnd}.`, 'info');
+      }
+    } catch {
+      onShowToast('Gagal memuatkan rekod arkib daripada Firebase.', 'error');
+    } finally {
+      setIsLoadingArchive(false);
+    }
+  };
 
   const handleTriggerRefresh = () => {
     setLocalRefreshing(true);
@@ -417,7 +471,45 @@ export const RekodView: React.FC<RekodViewProps> = ({
                 <option key={c.id} value={c.nama}>{c.nama}</option>
               ))}
             </select>
+
+            <select
+              value={dayTypeFilter}
+              onChange={(e) => setDayTypeFilter(e.target.value as 'all' | 'pdp' | 'weekend')}
+              className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 font-bold text-slate-700 shadow-sm"
+            >
+              <option value="all">Semua Hari</option>
+              <option value="pdp">Hari PdP (Isn–Jum)</option>
+              <option value="weekend">Hujung Minggu (Sab/Ahd)</option>
+            </select>
           </div>
+
+          {firebaseUser && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 md:pt-0">
+              <input
+                type="date"
+                value={archiveStart}
+                onChange={(e) => setArchiveStart(e.target.value)}
+                className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-700"
+                title="Tarikh mula arkib"
+              />
+              <span className="text-[11px] font-bold text-slate-400">–</span>
+              <input
+                type="date"
+                value={archiveEnd}
+                onChange={(e) => setArchiveEnd(e.target.value)}
+                className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-700"
+                title="Tarikh akhir arkib"
+              />
+              <button
+                type="button"
+                onClick={handleLoadArchiveRange}
+                disabled={isLoadingArchive}
+                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-black shadow-xs cursor-pointer transition disabled:opacity-60"
+              >
+                {isLoadingArchive ? 'Memuat...' : 'Muat Arkib Awan'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between md:justify-end gap-3 text-slate-500 font-semibold">

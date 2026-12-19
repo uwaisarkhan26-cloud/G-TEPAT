@@ -42,7 +42,9 @@ export const BLUEPRINT_LIMITS = {
   DAERAH_MAX: 80,
   NEGERI_MAX: 80,
   KOD_SEKOLAH_MAX: 20,
-  TAHUN_SESI_MAX: 20
+  TAHUN_SESI_MAX: 20,
+  SCHEMA_VERSION_MAX: 40,
+  MASTER_PAYLOAD_MAX: 120000
 } as const;
 
 export const BOOTSTRAPPED_ADMIN_EMAILS = [
@@ -226,8 +228,8 @@ export function subscribeAttendanceLive(
 
   const path = 'attendance';
   const q = isAdminAccount
-    ? query(collection(db, path), orderBy('tarikh', 'desc'), limit(200))
-    : query(collection(db, path), where('uid', '==', firebaseUser.uid), limit(100));
+    ? query(collection(db, path), orderBy('tarikh', 'desc'), limit(500))
+    : query(collection(db, path), where('uid', '==', firebaseUser.uid), limit(200));
 
   return onSnapshot(
     q,
@@ -353,13 +355,61 @@ export async function deleteAllAttendanceFromFirestore(): Promise<void> {
   }
 }
 
+export async function fetchAttendanceByDateRangeFromFirestore(
+  firebaseUser: FirebaseUser,
+  isAdminAccount: boolean,
+  startDate: string,
+  endDate: string
+): Promise<AttendanceRecord[]> {
+  if (!firebaseUser || !firebaseUser.emailVerified) return [];
+  if (!BLUEPRINT_LIMITS.TARIKH_PATTERN.test(startDate) || !BLUEPRINT_LIMITS.TARIKH_PATTERN.test(endDate)) {
+    return [];
+  }
+  const path = 'attendance';
+  try {
+    const q = isAdminAccount
+      ? query(
+          collection(db, path),
+          where('tarikh', '>=', startDate),
+          where('tarikh', '<=', endDate),
+          orderBy('tarikh', 'desc'),
+          limit(500)
+        )
+      : query(
+          collection(db, path),
+          where('uid', '==', firebaseUser.uid),
+          where('tarikh', '>=', startDate),
+          where('tarikh', '<=', endDate),
+          orderBy('tarikh', 'desc'),
+          limit(200)
+        );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: String(data.id || d.id),
+        tarikh: String(data.tarikh || ''),
+        masa: String(data.masa || ''),
+        slotId: String(data.slotId || 'S1'),
+        guru: String(data.guru || ''),
+        kelas: String(data.kelas || ''),
+        subjek: String(data.subjek || 'PdP Utama'),
+        status: data.status === 'LEWAT' ? 'LEWAT' : 'TEPAT MASA',
+        catatan: data.catatan ? String(data.catatan) : ''
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function loadSchoolSettingsFromFirestore(): Promise<Partial<SystemSettings> | null> {
   const path = 'schoolConfig/main';
   try {
     const snap = await getDoc(doc(db, 'schoolConfig', 'main'));
     if (!snap.exists()) return null;
     const d = snap.data();
-    return {
+    const res: Partial<SystemSettings> = {
       nama_sekolah: String(d.nama_sekolah || ''),
       kod_sekolah: String(d.kod_sekolah || 'XBA6019'),
       daerah: String(d.daerah || 'Beaufort'),
@@ -369,6 +419,12 @@ export async function loadSchoolSettingsFromFirestore(): Promise<Partial<SystemS
       guru_besar: String(d.guru_besar || 'MOHD ZAHARI BIN TIBIN'),
       pk_pentadbiran: String(d.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI')
     };
+    if (typeof d.gps_enabled === 'boolean') res.gps_enabled = d.gps_enabled;
+    if (typeof d.gps_lat === 'number') res.gps_lat = d.gps_lat;
+    if (typeof d.gps_lng === 'number') res.gps_lng = d.gps_lng;
+    if (typeof d.gps_radius_m === 'number') res.gps_radius_m = d.gps_radius_m;
+    if (typeof d.sekat_hujung_minggu === 'boolean') res.sekat_hujung_minggu = d.sekat_hujung_minggu;
+    return res;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -381,7 +437,7 @@ export async function saveSchoolSettingsToFirestore(
   if (!firebaseUser || !firebaseUser.emailVerified) return;
   const path = 'schoolConfig/main';
   try {
-    await setDoc(doc(db, 'schoolConfig', 'main'), {
+    const payload: Record<string, unknown> = {
       nama_sekolah: clampStr(settings.nama_sekolah, BLUEPRINT_LIMITS.NAMA_MAX, 'SEKOLAH KEBANGSAAN KEPAWA'),
       kod_sekolah: clampStr(settings.kod_sekolah, BLUEPRINT_LIMITS.KOD_SEKOLAH_MAX, 'XBA6019'),
       daerah: clampStr(settings.daerah, BLUEPRINT_LIMITS.DAERAH_MAX, 'Beaufort'),
@@ -392,8 +448,70 @@ export async function saveSchoolSettingsToFirestore(
       pk_pentadbiran: clampStr(settings.pk_pentadbiran, BLUEPRINT_LIMITS.NAMA_MAX, 'NURTITAH BINTI MEMBUAI'),
       updatedBy: sanitizeId(firebaseUser.uid, 'usr'),
       updatedAt: serverTimestamp()
+    };
+    if (typeof settings.gps_enabled === 'boolean') payload.gps_enabled = settings.gps_enabled;
+    if (typeof settings.gps_lat === 'number' && settings.gps_lat >= -90 && settings.gps_lat <= 90) {
+      payload.gps_lat = Number(settings.gps_lat.toFixed(6));
+    }
+    if (typeof settings.gps_lng === 'number' && settings.gps_lng >= -180 && settings.gps_lng <= 180) {
+      payload.gps_lng = Number(settings.gps_lng.toFixed(6));
+    }
+    if (typeof settings.gps_radius_m === 'number') {
+      payload.gps_radius_m = Math.min(5000, Math.max(20, Math.round(settings.gps_radius_m)));
+    }
+    if (typeof settings.sekat_hujung_minggu === 'boolean') {
+      payload.sekat_hujung_minggu = settings.sekat_hujung_minggu;
+    }
+    await setDoc(doc(db, 'schoolConfig', 'main'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export type SchoolMasterDocType = 'classes' | 'subjects' | 'timetable';
+
+export async function saveSchoolMasterDataToFirestore(
+  docType: SchoolMasterDocType,
+  schemaVersion: string,
+  items: unknown[],
+  firebaseUser: FirebaseUser
+): Promise<void> {
+  if (!firebaseUser || !firebaseUser.emailVerified) return;
+  const serialized = JSON.stringify(items);
+  if (serialized.length < 2 || serialized.length > BLUEPRINT_LIMITS.MASTER_PAYLOAD_MAX) {
+    console.warn(`Skipped Firestore master data write for ${docType}: payload size ${serialized.length}`);
+    return;
+  }
+  const path = `schoolData/${docType}`;
+  try {
+    await setDoc(doc(db, 'schoolData', docType), {
+      docType,
+      schemaVersion: clampStr(schemaVersion, BLUEPRINT_LIMITS.SCHEMA_VERSION_MAX, '2027_v1'),
+      payloadJson: serialized,
+      updatedBy: sanitizeId(firebaseUser.uid, 'usr'),
+      updatedAt: serverTimestamp()
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadSchoolMasterDataFromFirestore<T>(
+  docType: SchoolMasterDocType
+): Promise<{ schemaVersion: string; items: T[] } | null> {
+  const path = `schoolData/${docType}`;
+  try {
+    const snap = await getDoc(doc(db, 'schoolData', docType));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    if (typeof d.payloadJson !== 'string') return null;
+    const parsed = JSON.parse(d.payloadJson);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    return {
+      schemaVersion: String(d.schemaVersion || ''),
+      items: parsed as T[]
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }

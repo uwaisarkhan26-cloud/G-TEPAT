@@ -8,6 +8,7 @@ import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
 import { StorageService } from '../services/storageService';
 import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from '../data/initialData';
 import { getLocalDateString } from '../utils/attendanceTiming';
+import { resolveSignatureSrc } from '../utils/signatureStorage';
 
 interface SukanViewProps {
   classes?: ClassItem[];
@@ -204,7 +205,9 @@ export const SukanView: React.FC<SukanViewProps> = ({
 
   const buildScheduleHtml = (schedulesToPrint: ClassScheduleData[]) => {
     const customLogo = StorageService.getCustomLogo();
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const sigPenyelarasSrc = resolveSignatureSrc('penyelaras', undefined, true);
+    const sigPkSrc = resolveSignatureSrc('pk_kurikulum', undefined, true);
+    const sigGbSrc = resolveSignatureSrc('guru_besar', undefined, true);
     const pages = schedulesToPrint.map((sched, idx) => {
       const pdpEndLabel = sched.darjah === 1 ? '12.50 petang' : '01.20 petang';
       const rows = sched.slots.map(slot => `
@@ -254,21 +257,21 @@ export const SukanView: React.FC<SukanViewProps> = ({
           <div class="signs">
             <div>
               <div class="sig-label">Disediakan oleh:</div>
-              <div class="sig-img-wrap"><img src="${origin}/signatures/sign-penyelaras.png" class="sig-img" alt="Tandatangan Penyelaras" /></div>
+              <div class="sig-img-wrap">${sigPenyelarasSrc ? `<img src="${sigPenyelarasSrc}" class="sig-img sig-img-penyelaras" alt="Tandatangan Penyelaras" />` : ''}</div>
               <div class="sig-line">(PN. NORADILAH BINTI RIBUT)</div>
-              <div class="sig-role">Penyelaras</div>
+              <div class="sig-role">Penyelaras G-TEPAT</div>
               <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
             </div>
             <div>
               <div class="sig-label">Disemak oleh:</div>
-              <div class="sig-img-wrap"><img src="${origin}/signatures/sign-pk-kurikulum.png" class="sig-img" alt="Tandatangan PK Kurikulum" /></div>
+              <div class="sig-img-wrap">${sigPkSrc ? `<img src="${sigPkSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
               <div class="sig-line">(PN. NURTITAH BINTI MEMBUAI)</div>
               <div class="sig-role">PK Kurikulum</div>
               <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
             </div>
             <div>
               <div class="sig-label">Disahkan oleh:</div>
-              <div class="sig-img-wrap"><img src="${origin}/signatures/sign-guru-besar.png" class="sig-img" alt="Tandatangan Guru Besar" /></div>
+              <div class="sig-img-wrap">${sigGbSrc ? `<img src="${sigGbSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
               <div class="sig-line">(EN. MOHD ZAHARI BIN TIBIN)</div>
               <div class="sig-role">Guru Besar</div>
               <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
@@ -301,11 +304,14 @@ export const SukanView: React.FC<SukanViewProps> = ({
     .kokum-row td { background: #fef3c7; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .rehat-row td { background: #fffbeb; font-weight: 800; color: #92400e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .duty-strip { margin-top: 8px; padding: 6px 8px; border: 1px solid #065f46; background: #ecfdf5; border-radius: 6px; font-size: 9px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 14px; font-size: 9.5px; }
-    .sig-label { color: #334155; margin-bottom: 4px; font-weight: 600; }
-    .sig-img-wrap { height: 50px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 3px; margin-bottom: 2px; }
-    .sig-img { height: 44px; width: auto; max-width: 140px; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; }
-    .sig-line { border-top: 1px solid #475569; padding-top: 4px; font-weight: 800; }
+    .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 14px; font-size: 9.5px; }
+    .sig-label { color: #475569; margin-bottom: 2px; font-weight: 500; }
+    .sig-img-wrap { height: 66px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -4px; }
+    .sig-img { width: auto; max-width: 155px; object-fit: contain; object-position: left bottom; }
+    .sig-img-penyelaras { height: 62px; }
+    .sig-img-pk { height: 60px; margin-bottom: -2px; }
+    .sig-img-gb { height: 64px; }
+    .sig-line { width: 88%; max-width: 210px; border-top: 1.5px solid #0f172a; padding-top: 4px; font-weight: 800; }
     .sig-role { color: #334155; margin-top: 1px; }
     .sig-school { color: #64748b; margin-top: 1px; }
   </style>

@@ -7,17 +7,27 @@ import {
   Download,
   CheckCircle2,
   X,
-  FileText
+  FileText,
+  PenTool
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { User, TimetableSlot, ClassItem } from '../types';
+import { User, TimetableSlot, ClassItem, SystemSettings } from '../types';
 import { SchoolLogo } from './SchoolLogo';
+import { StorageService } from '../services/storageService';
+import { SignatureManagerModal } from './SignatureManagerModal';
+import {
+  SignaturesConfigMap,
+  SIGNATURES_UPDATED_EVENT,
+  getSignaturesConfig,
+  resolveSignatureSrc
+} from '../utils/signatureStorage';
 
 interface ReliefViewProps {
   timetable: TimetableSlot[];
   users: User[];
   classes: ClassItem[];
+  settings?: SystemSettings;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
@@ -38,14 +48,28 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   timetable,
   users,
   classes,
+  settings,
   onShowToast
 }) => {
   const [selectedDay, setSelectedDay] = useState<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'>('Isnin');
   const [absentTeachers, setAbsentTeachers] = useState<Record<string, boolean>>({});
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+  const [isSigManagerOpen, setIsSigManagerOpen] = useState<boolean>(false);
+  const [sigConfig, setSigConfig] = useState<SignaturesConfigMap>(() => getSignaturesConfig());
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [cachedLogoDataUrl, setCachedLogoDataUrl] = useState<string | null>(null);
   const [generatedPdf, setGeneratedPdf] = useState<{ url: string; filename: string } | null>(null);
+  const resolvedSettings = settings || StorageService.getSettings();
+
+  useEffect(() => {
+    const syncSignatures = () => setSigConfig(getSignaturesConfig());
+    window.addEventListener(SIGNATURES_UPDATED_EVENT, syncSignatures);
+    window.addEventListener('storage', syncSignatures);
+    return () => {
+      window.removeEventListener(SIGNATURES_UPDATED_EVENT, syncSignatures);
+      window.removeEventListener('storage', syncSignatures);
+    };
+  }, []);
 
   const getClassTahap = (kelasName: string): 1 | 2 => {
     const normalized = (kelasName || '').trim().toUpperCase();
@@ -345,7 +369,11 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             })
             .join('');
 
-    return `<!DOCTYPE html>
+  const sigPenyelarasPrintSrc = resolveSignatureSrc('penyelaras', sigConfig, true);
+  const sigPkPrintSrc = resolveSignatureSrc('pk_kurikulum', sigConfig, true);
+  const sigGbPrintSrc = resolveSignatureSrc('guru_besar', sigConfig, true);
+
+  return `<!DOCTYPE html>
 <html lang="ms">
 <head>
   <meta charset="UTF-8" />
@@ -366,12 +394,15 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     th { background: #4f0917; color: #fef08a; text-transform: uppercase; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     tr:nth-child(even) td { background: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .note { margin-top: 12px; font-size: 10.5px; color: #334155; background: #fffbeb; border: 1px solid #fcd34d; padding: 8px 10px; border-radius: 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 28px; font-size: 10.5px; }
+    .signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 30px; font-size: 10.5px; }
     .sig-box { padding-top: 4px; }
-    .sig-role-title { color: #334155; font-weight: 600; margin-bottom: 6px; }
-    .sig-img-wrap { height: 58px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 4px; margin-bottom: 3px; }
-    .sig-img { height: 50px; width: auto; max-width: 150px; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; }
-    .sig-line { border-top: 1px solid #475569; padding-top: 5px; line-height: 1.4; }
+    .sig-role-title { color: #475569; font-weight: 500; margin-bottom: 4px; }
+    .sig-img-wrap { height: 74px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -4px; }
+    .sig-img { width: auto; max-width: 170px; object-fit: contain; object-position: left bottom; }
+    .sig-img-penyelaras { height: 70px; }
+    .sig-img-pk { height: 68px; margin-bottom: -2px; }
+    .sig-img-gb { height: 72px; }
+    .sig-line { width: 90%; max-width: 220px; border-top: 1.5px solid #0f172a; padding-top: 5px; line-height: 1.4; }
     .sig-role { color: #334155; font-weight: 500; }
     .sig-school { color: #64748b; }
   </style>
@@ -414,16 +445,16 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   <div class="signatures">
     <div class="sig-box">
       <div class="sig-role-title">Disediakan oleh:</div>
-      <div class="sig-img-wrap"><img src="${typeof window !== 'undefined' ? window.location.origin : ''}/signatures/sign-penyelaras.png" class="sig-img" alt="Tandatangan Penyelaras" /></div>
+      <div class="sig-img-wrap">${sigPenyelarasPrintSrc ? `<img src="${sigPenyelarasPrintSrc}" class="sig-img sig-img-penyelaras" alt="Tandatangan Penyelaras" />` : ''}</div>
       <div class="sig-line">
         <strong>(PN. NORADILAH BINTI RIBUT)</strong><br/>
-        <span class="sig-role">Penyelaras</span><br/>
+        <span class="sig-role">Penyelaras G-TEPAT</span><br/>
         <span class="sig-school">Sekolah Kebangsaan Kepawa</span>
       </div>
     </div>
     <div class="sig-box">
       <div class="sig-role-title">Disemak oleh:</div>
-      <div class="sig-img-wrap"><img src="${typeof window !== 'undefined' ? window.location.origin : ''}/signatures/sign-pk-kurikulum.png" class="sig-img" alt="Tandatangan PK Kurikulum" /></div>
+      <div class="sig-img-wrap">${sigPkPrintSrc ? `<img src="${sigPkPrintSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
       <div class="sig-line">
         <strong>(PN. NURTITAH BINTI MEMBUAI)</strong><br/>
         <span class="sig-role">PK Kurikulum</span><br/>
@@ -432,7 +463,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     </div>
     <div class="sig-box">
       <div class="sig-role-title">Disahkan oleh:</div>
-      <div class="sig-img-wrap"><img src="${typeof window !== 'undefined' ? window.location.origin : ''}/signatures/sign-guru-besar.png" class="sig-img" alt="Tandatangan Guru Besar" /></div>
+      <div class="sig-img-wrap">${sigGbPrintSrc ? `<img src="${sigGbPrintSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
       <div class="sig-line">
         <strong>(EN. MOHD ZAHARI BIN TIBIN)</strong><br/>
         <span class="sig-role">Guru Besar</span><br/>
@@ -492,7 +523,9 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     }
   };
 
-  const loadSignatureDataUrl = async (url: string): Promise<string | null> => {
+  const loadSignatureDataUrl = async (url: string | null): Promise<string | null> => {
+    if (!url) return null;
+    if (url.startsWith('data:')) return url;
     try {
       const res = await fetch(url);
       if (!res.ok) return null;
@@ -643,33 +676,33 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       );
 
       // Signatures (3 Columns: Penyelaras, PK Kurikulum, Guru Besar)
-      const sigY = noteY > 235 ? (doc.addPage(), 35) : noteY + 28;
+      const sigY = noteY > 225 ? (doc.addPage(), 40) : noteY + 34;
       const [sigPenyelaras, sigPk, sigGb] = await Promise.all([
-        loadSignatureDataUrl('/signatures/sign-penyelaras.png'),
-        loadSignatureDataUrl('/signatures/sign-pk-kurikulum.png'),
-        loadSignatureDataUrl('/signatures/sign-guru-besar.png')
+        loadSignatureDataUrl(resolveSignatureSrc('penyelaras', sigConfig, false)),
+        loadSignatureDataUrl(resolveSignatureSrc('pk_kurikulum', sigConfig, false)),
+        loadSignatureDataUrl(resolveSignatureSrc('guru_besar', sigConfig, false))
       ]);
 
       const sigCols = [
-        { x: 14, label: 'Disediakan oleh:', img: sigPenyelaras, w: 27, h: 15, name: '(PN. NORADILAH BINTI RIBUT)', role: 'Penyelaras' },
-        { x: 78, label: 'Disemak oleh:', img: sigPk, w: 29, h: 13.8, name: '(PN. NURTITAH BINTI MEMBUAI)', role: 'PK Kurikulum' },
-        { x: 142, label: 'Disahkan oleh:', img: sigGb, w: 22, h: 15, name: '(EN. MOHD ZAHARI BIN TIBIN)', role: 'Guru Besar' }
+        { x: 14, label: 'Disediakan oleh:', img: sigPenyelaras, w: 39, h: 20.9, offsetX: 2.5, overlapY: 1.0, name: '(PN. NORADILAH BINTI RIBUT)', role: 'Penyelaras G-TEPAT' },
+        { x: 78, label: 'Disemak oleh:', img: sigPk, w: 42, h: 19.2, offsetX: 1.5, overlapY: 1.2, name: '(PN. NURTITAH BINTI MEMBUAI)', role: 'PK Kurikulum' },
+        { x: 142, label: 'Disahkan oleh:', img: sigGb, w: 31, h: 20.8, offsetX: 2.5, overlapY: 1.0, name: '(EN. MOHD ZAHARI BIN TIBIN)', role: 'Guru Besar' }
       ];
 
-      doc.setDrawColor(71, 85, 105);
-      doc.setLineWidth(0.3);
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.45);
 
       sigCols.forEach((col) => {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8.5);
-        doc.setTextColor(51, 65, 85);
-        doc.text(col.label, col.x, sigY - 18);
+        doc.setTextColor(71, 85, 105);
+        doc.text(col.label, col.x, sigY - 25);
+        doc.line(col.x, sigY, col.x + 52, sigY);
         if (col.img) {
           try {
-            doc.addImage(col.img, 'PNG', col.x + 1, sigY - col.h - 1, col.w, col.h);
+            doc.addImage(col.img, 'PNG', col.x + col.offsetX, sigY - col.h + col.overlapY, col.w, col.h);
           } catch {}
         }
-        doc.line(col.x, sigY, col.x + 54, sigY);
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.2);
         doc.setTextColor(15, 23, 42);
@@ -751,6 +784,10 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     month: 'long',
     year: 'numeric'
   });
+
+  const previewPenyelarasSig = resolveSignatureSrc('penyelaras', sigConfig, false);
+  const previewPkSig = resolveSignatureSrc('pk_kurikulum', sigConfig, false);
+  const previewGbSig = resolveSignatureSrc('guru_besar', sigConfig, false);
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -1021,6 +1058,15 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setIsSigManagerOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition"
+                  title="Urus mod tandatangan rasmi, lukis, muat naik atau kosong"
+                >
+                  <PenTool className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Urus Tandatangan</span>
+                </button>
+                <button
+                  type="button"
                   disabled={isGeneratingPdf}
                   onClick={handleDownloadPdf}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white border border-emerald-300/70 text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-950/30 cursor-pointer active:scale-95 transition"
@@ -1148,45 +1194,51 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               {/* Signature Footer */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 pt-8 text-xs text-slate-800">
                 <div>
-                  <div className="font-medium text-slate-700 mb-2">Disediakan oleh:</div>
-                  <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
-                    <img
-                      src="/signatures/sign-penyelaras.png"
-                      alt="Tandatangan Penyelaras"
-                      className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
-                    />
+                  <div className="font-medium text-slate-600 mb-1">Disediakan oleh:</div>
+                  <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+                    {previewPenyelarasSig && (
+                      <img
+                        src={previewPenyelarasSig}
+                        alt="Tandatangan Penyelaras"
+                        className="h-[76px] w-auto max-w-[180px] object-contain object-left-bottom"
+                      />
+                    )}
                   </div>
-                  <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                  <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                     <div className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NORADILAH BINTI RIBUT)</div>
-                    <div className="text-slate-700 font-medium text-[11px]">Penyelaras</div>
+                    <div className="text-slate-700 font-medium text-[11px]">Penyelaras G-TEPAT</div>
                     <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
                   </div>
                 </div>
                 <div>
-                  <div className="font-medium text-slate-700 mb-2">Disemak oleh:</div>
-                  <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
-                    <img
-                      src="/signatures/sign-pk-kurikulum.png"
-                      alt="Tandatangan PK Kurikulum"
-                      className="h-[50px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
-                    />
+                  <div className="font-medium text-slate-600 mb-1">Disemak oleh:</div>
+                  <div className="h-[80px] flex items-end justify-start pl-2 -mb-[7px]">
+                    {previewPkSig && (
+                      <img
+                        src={previewPkSig}
+                        alt="Tandatangan PK Kurikulum"
+                        className="h-[74px] w-auto max-w-[190px] object-contain object-left-bottom"
+                      />
+                    )}
                   </div>
-                  <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                  <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                     <div className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NURTITAH BINTI MEMBUAI)</div>
                     <div className="text-slate-700 font-medium text-[11px]">PK Kurikulum</div>
                     <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
                   </div>
                 </div>
                 <div>
-                  <div className="font-medium text-slate-700 mb-2">Disahkan oleh:</div>
-                  <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
-                    <img
-                      src="/signatures/sign-guru-besar.png"
-                      alt="Tandatangan Guru Besar"
-                      className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
-                    />
+                  <div className="font-medium text-slate-600 mb-1">Disahkan oleh:</div>
+                  <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+                    {previewGbSig && (
+                      <img
+                        src={previewGbSig}
+                        alt="Tandatangan Guru Besar"
+                        className="h-[76px] w-auto max-w-[175px] object-contain object-left-bottom"
+                      />
+                    )}
                   </div>
-                  <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                  <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                     <div className="font-extrabold uppercase text-[11px] text-slate-900">(EN. MOHD ZAHARI BIN TIBIN)</div>
                     <div className="text-slate-700 font-medium text-[11px]">Guru Besar</div>
                     <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
@@ -1197,6 +1249,14 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
           </div>
         </div>
       )}
+
+      <SignatureManagerModal
+        isOpen={isSigManagerOpen}
+        onClose={() => setIsSigManagerOpen(false)}
+        settings={resolvedSettings}
+        onShowToast={onShowToast}
+        onSaved={(updated) => setSigConfig(updated)}
+      />
     </div>
   );
 };

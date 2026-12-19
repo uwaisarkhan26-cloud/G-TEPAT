@@ -220,6 +220,21 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "gps_enabled": {
+          "type": "boolean"
+        },
+        "gps_lat": {
+          "type": "number"
+        },
+        "gps_lng": {
+          "type": "number"
+        },
+        "gps_radius_m": {
+          "type": "number"
+        },
+        "sekat_hujung_minggu": {
+          "type": "boolean"
+        },
         "updatedBy": {
           "type": "string",
           "minLength": 1,
@@ -232,6 +247,39 @@
         }
       },
       "required": ["nama_sekolah", "kod_sekolah", "daerah", "negeri", "tahun_sesi", "toleransi_lewat_minit", "guru_besar", "pk_pentadbiran", "updatedBy", "updatedAt"]
+    },
+    "SchoolMasterDataDoc": {
+      "title": "SchoolMasterDataDoc",
+      "description": "Synchronized school master dataset document (classes, subjects, or timetable) stored under schoolData/{docId}.",
+      "type": "object",
+      "properties": {
+        "docType": {
+          "type": "string",
+          "enum": ["classes", "subjects", "timetable"],
+          "maxLength": 20
+        },
+        "schemaVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "payloadJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120000
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docType", "schemaVersion", "payloadJson", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -250,6 +298,10 @@
     "/schoolConfig/{configId}": {
       "schema": { "$ref": "#/entities/SchoolSettingsDoc" },
       "description": "School-wide configuration document (schoolConfig/main) readable by verified school users and writable only by admins."
+    },
+    "/schoolData/{docId}": {
+      "schema": { "$ref": "#/entities/SchoolMasterDataDoc" },
+      "description": "Synchronized school master data (classes, subjects, timetable) readable by verified school users and writable only by verified admins."
     }
   }
 }

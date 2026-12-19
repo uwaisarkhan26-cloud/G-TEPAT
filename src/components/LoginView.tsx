@@ -76,6 +76,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoginScannerOpen, setIsLoginScannerOpen] = useState(false);
+  const [showLegacyNotice, setShowLegacyNotice] = useState(false);
 
   // Master users list
   const activeUsers = users && users.length > 0 ? users : INITIAL_USERS;
@@ -322,7 +323,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </div>
 
           {onGoogleLogin && (
-            <div className="mb-4 p-3 rounded-2xl bg-emerald-950/55 border border-emerald-400/50 space-y-2">
+            <div className="mb-4 p-3.5 rounded-2xl bg-emerald-950/65 border-2 border-emerald-400/70 space-y-2 shadow-lg">
+              <div className="flex items-center justify-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-400 text-[#052e16] text-[9.5px] font-black uppercase tracking-wider">
+                  Disyorkan &bull; Data Live Merentas Telefon
+                </span>
+              </div>
               <button
                 type="button"
                 disabled={isLoading}
@@ -332,14 +338,27 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   setIsLoading(false);
                   onShowToast(res.message, res.success ? 'success' : 'warning');
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-emerald-50 text-slate-900 font-black text-xs shadow-md transition flex items-center justify-center gap-2.5 cursor-pointer active:scale-98"
+                className="w-full py-3 px-4 rounded-xl bg-white hover:bg-emerald-50 text-slate-900 font-black text-xs shadow-md transition flex items-center justify-center gap-2.5 cursor-pointer active:scale-98"
               >
                 <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">G</span>
-                <span>LOG MASUK GOOGLE / DELIMa (SEGERAK FIREBASE LIVE)</span>
+                <span>LOG MASUK GOOGLE / DELIMa (FIREBASE LIVE)</span>
               </button>
-              <p className="text-[10px] text-center text-emerald-200/85 font-medium">
-                Guna log masuk Google (@moe-dl.edu.my / Gmail) supaya imbasan telefon terus masuk ke Dashboard Admin secara masa nyata.
+              <p className="text-[10px] text-center text-emerald-100/90 font-medium leading-relaxed">
+                Gunakan akaun Google (@moe-dl.edu.my / Gmail) supaya setiap imbasan QR terus masuk ke Dashboard Admin secara masa nyata &amp; selamat.
               </p>
+              <button
+                type="button"
+                onClick={() => setShowLegacyNotice((prev) => !prev)}
+                className="w-full pt-1 text-[10px] font-bold text-amber-200/80 hover:text-amber-300 flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <span>{showLegacyNotice ? 'Sembunyikan Info Mod Tempatan' : 'Info Keselamatan Mod Kata Laluan Tempatan'}</span>
+                {showLegacyNotice ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {showLegacyNotice && (
+                <div className="p-2.5 rounded-xl bg-amber-950/60 border border-amber-400/40 text-[10px] text-amber-100/90 leading-relaxed">
+                  Log masuk ID &amp; kata laluan di bawah hanya menyimpan data secara <strong>tempatan (dalam telefon ini sahaja)</strong> dan tidak disegerakkan secara <em>live</em> ke telefon pentadbir. Gunakan butang Google di atas untuk operasi sekolah sebenar.
+                </div>
+              )}
             </div>
           )}
 

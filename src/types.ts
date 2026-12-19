@@ -91,6 +91,11 @@ export interface SystemSettings {
   sistem_aktif?: boolean;
   status_operasional?: string;
   mod_akses?: string;
+  gps_enabled?: boolean;
+  gps_lat?: number;
+  gps_lng?: number;
+  gps_radius_m?: number;
+  sekat_hujung_minggu?: boolean;
 }
 
 export interface SessionData {

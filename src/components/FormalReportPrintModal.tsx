@@ -1,29 +1,50 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AttendanceRecord, SystemSettings } from '../types';
 import { SchoolLogo } from './SchoolLogo';
-import { Printer, Download, Filter, X, Building2, UserCheck, FileText } from 'lucide-react';
+import { Printer, Download, Filter, X, Building2, UserCheck, FileText, PenTool } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { StorageService } from '../services/storageService';
 import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
 import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
+import { SignatureManagerModal } from './SignatureManagerModal';
+import {
+  SignaturesConfigMap,
+  SIGNATURES_UPDATED_EVENT,
+  getSignaturesConfig,
+  resolveSignatureSrc
+} from '../utils/signatureStorage';
 
 interface FormalReportPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   records: AttendanceRecord[];
   settings: SystemSettings;
+  onShowToast?: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
 export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   isOpen,
   onClose,
   records,
-  settings
+  settings,
+  onShowToast
 }) => {
   const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'TEPAT MASA' | 'LEWAT'>('all');
   const [selectedClass, setSelectedClass] = useState<string>('all');
+  const [isSigManagerOpen, setIsSigManagerOpen] = useState(false);
+  const [sigConfig, setSigConfig] = useState<SignaturesConfigMap>(() => getSignaturesConfig());
+
+  useEffect(() => {
+    const syncSignatures = () => setSigConfig(getSignaturesConfig());
+    window.addEventListener(SIGNATURES_UPDATED_EVENT, syncSignatures);
+    window.addEventListener('storage', syncSignatures);
+    return () => {
+      window.removeEventListener(SIGNATURES_UPDATED_EVENT, syncSignatures);
+      window.removeEventListener('storage', syncSignatures);
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -71,7 +92,9 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
   const handlePrint = () => {
     const customLogo = StorageService.getCustomLogo();
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const sigPenyelarasSrc = resolveSignatureSrc('penyelaras', sigConfig, true);
+    const sigPkSrc = resolveSignatureSrc('pk_kurikulum', sigConfig, true);
+    const sigGbSrc = resolveSignatureSrc('guru_besar', sigConfig, true);
     const rowsHtml = filteredRecords.length === 0
       ? `<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b;font-style:italic;">Tiada rekod kehadiran ditemui bagi tapisan yang dipilih.</td></tr>`
       : filteredRecords
@@ -118,11 +141,14 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         table { width: 100%; border-collapse: collapse; margin-top: 8px; }
         th, td { border: 1px solid #334155; padding: 5px 6px; font-size: 10px; }
         th { background: #0f172a; color: #fff; text-transform: uppercase; font-size: 9px; }
-        .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 30px; padding-top: 8px; font-size: 10.5px; }
-        .sig-title { font-weight: 600; color: #334155; margin-bottom: 6px; font-size: 10.5px; }
-        .sig-img-wrap { height: 58px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 4px; margin-bottom: 3px; }
-        .sig-img { height: 50px; width: auto; max-width: 155px; object-fit: contain; object-position: left bottom; mix-blend-mode: multiply; }
-        .sig-line { border-top: 1px solid #475569; padding-top: 5px; font-weight: 800; text-transform: uppercase; color: #0f172a; }
+        .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 32px; padding-top: 8px; font-size: 10.5px; }
+        .sig-title { font-weight: 500; color: #475569; margin-bottom: 4px; font-size: 10.5px; }
+        .sig-img-wrap { height: 74px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -4px; }
+        .sig-img { width: auto; max-width: 170px; object-fit: contain; object-position: left bottom; }
+        .sig-img-penyelaras { height: 70px; }
+        .sig-img-pk { height: 68px; margin-bottom: -2px; }
+        .sig-img-gb { height: 72px; }
+        .sig-line { width: 90%; max-width: 220px; border-top: 1.5px solid #0f172a; padding-top: 5px; font-weight: 800; text-transform: uppercase; color: #0f172a; }
         .sig-role { color: #334155; font-weight: 500; margin-top: 1px; }
         .sig-school { color: #64748b; margin-top: 1px; }
       </style>
@@ -160,21 +186,21 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
       <div class="signs">
         <div>
           <div class="sig-title">Disediakan oleh:</div>
-          <div class="sig-img-wrap"><img src="${origin}/signatures/sign-penyelaras.png" class="sig-img" alt="Tandatangan Penyelaras" /></div>
+          <div class="sig-img-wrap">${sigPenyelarasSrc ? `<img src="${sigPenyelarasSrc}" class="sig-img sig-img-penyelaras" alt="Tandatangan Penyelaras" />` : ''}</div>
           <div class="sig-line">(PN. NORADILAH BINTI RIBUT)</div>
-          <div class="sig-role">Penyelaras</div>
+          <div class="sig-role">Penyelaras G-TEPAT</div>
           <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
         </div>
         <div>
           <div class="sig-title">Disemak oleh:</div>
-          <div class="sig-img-wrap"><img src="${origin}/signatures/sign-pk-kurikulum.png" class="sig-img" alt="Tandatangan PK Kurikulum" /></div>
+          <div class="sig-img-wrap">${sigPkSrc ? `<img src="${sigPkSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
           <div class="sig-line">(PN. ${escapeHtml((settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase())})</div>
           <div class="sig-role">PK Kurikulum</div>
           <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
         </div>
         <div>
           <div class="sig-title">Disahkan oleh:</div>
-          <div class="sig-img-wrap"><img src="${origin}/signatures/sign-guru-besar.png" class="sig-img" alt="Tandatangan Guru Besar" /></div>
+          <div class="sig-img-wrap">${sigGbSrc ? `<img src="${sigGbSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
           <div class="sig-line">(EN. ${escapeHtml((settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase())})</div>
           <div class="sig-role">Guru Besar</div>
           <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
@@ -185,7 +211,9 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
     printHtmlDocument(html);
   };
 
-  const loadImageAsDataUrl = async (url: string): Promise<string | null> => {
+  const loadImageAsDataUrl = async (url: string | null): Promise<string | null> => {
+    if (!url) return null;
+    if (url.startsWith('data:')) return url;
     try {
       const res = await fetch(url);
       if (!res.ok) return null;
@@ -234,12 +262,12 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
     });
 
     const finalY = (doc as any).lastAutoTable?.finalY || 120;
-    const sigBaseY = finalY > 235 ? (doc.addPage(), 35) : finalY + 26;
+    const sigBaseY = finalY > 225 ? (doc.addPage(), 40) : finalY + 34;
 
     const [sigPenyelaras, sigPk, sigGb] = await Promise.all([
-      loadImageAsDataUrl('/signatures/sign-penyelaras.png'),
-      loadImageAsDataUrl('/signatures/sign-pk-kurikulum.png'),
-      loadImageAsDataUrl('/signatures/sign-guru-besar.png')
+      loadImageAsDataUrl(resolveSignatureSrc('penyelaras', sigConfig, false)),
+      loadImageAsDataUrl(resolveSignatureSrc('pk_kurikulum', sigConfig, false)),
+      loadImageAsDataUrl(resolveSignatureSrc('guru_besar', sigConfig, false))
     ]);
 
     const cols = [
@@ -247,17 +275,21 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         x: 14,
         label: 'Disediakan oleh:',
         img: sigPenyelaras,
-        w: 27,
-        h: 15,
+        w: 39,
+        h: 20.9,
+        offsetX: 2.5,
+        overlapY: 1.0,
         name: '(PN. NORADILAH BINTI RIBUT)',
-        role: 'Penyelaras'
+        role: 'Penyelaras G-TEPAT'
       },
       {
         x: 78,
         label: 'Disemak oleh:',
         img: sigPk,
-        w: 29,
-        h: 13.8,
+        w: 42,
+        h: 19.2,
+        offsetX: 1.5,
+        overlapY: 1.2,
         name: `(PN. ${(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})`,
         role: 'PK Kurikulum'
       },
@@ -265,8 +297,10 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         x: 142,
         label: 'Disahkan oleh:',
         img: sigGb,
-        w: 22,
-        h: 15,
+        w: 31,
+        h: 20.8,
+        offsetX: 2.5,
+        overlapY: 1.0,
         name: `(EN. ${(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})`,
         role: 'Guru Besar'
       }
@@ -275,15 +309,16 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
     cols.forEach((col) => {
       doc.setFontSize(8.5);
       doc.setFont('helvetica', 'normal');
-      doc.setTextColor(51, 65, 85);
-      doc.text(col.label, col.x, sigBaseY - 18);
+      doc.setTextColor(71, 85, 105);
+      doc.text(col.label, col.x, sigBaseY - 25);
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.45);
+      doc.line(col.x, sigBaseY, col.x + 52, sigBaseY);
       if (col.img) {
         try {
-          doc.addImage(col.img, 'PNG', col.x + 1, sigBaseY - col.h - 1, col.w, col.h);
+          doc.addImage(col.img, 'PNG', col.x + col.offsetX, sigBaseY - col.h + col.overlapY, col.w, col.h);
         } catch {}
       }
-      doc.setDrawColor(71, 85, 105);
-      doc.line(col.x, sigBaseY, col.x + 54, sigBaseY);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.2);
       doc.setTextColor(15, 23, 42);
@@ -332,6 +367,10 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
     year: 'numeric'
   });
 
+  const previewPenyelarasSig = resolveSignatureSrc('penyelaras', sigConfig, false);
+  const previewPkSig = resolveSignatureSrc('pk_kurikulum', sigConfig, false);
+  const previewGbSig = resolveSignatureSrc('guru_besar', sigConfig, false);
+
   return (
     <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex justify-center p-2 sm:p-4 md:p-6 animate-fade-in print:p-0 print:bg-white">
       <div className="bg-white rounded-3xl shadow-2xl max-w-5xl w-full flex flex-col border border-slate-200 overflow-hidden my-auto print:border-none print:shadow-none print:rounded-none print:my-0">
@@ -354,6 +393,15 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsSigManagerOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-bold transition flex items-center gap-1.5 border border-amber-400/40 cursor-pointer"
+              title="Urus mod tandatangan rasmi, lukis, muat naik atau kosong"
+            >
+              <PenTool className="w-3.5 h-3.5 text-amber-300" />
+              <span>Urus Tandatangan</span>
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -656,32 +704,36 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-slate-900">
               {/* 1. Penyelaras (Disediakan oleh) */}
               <div>
-                <p className="font-medium text-xs text-slate-700 mb-2">Disediakan oleh:</p>
-                <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
-                  <img
-                    src="/signatures/sign-penyelaras.png"
-                    alt="Tandatangan Penyelaras"
-                    className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
-                  />
+                <p className="font-medium text-xs text-slate-600 mb-1">Disediakan oleh:</p>
+                <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+                  {previewPenyelarasSig && (
+                    <img
+                      src={previewPenyelarasSig}
+                      alt="Tandatangan Penyelaras"
+                      className="h-[76px] w-auto max-w-[180px] object-contain object-left-bottom"
+                    />
+                  )}
                 </div>
-                <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                   <p className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NORADILAH BINTI RIBUT)</p>
-                  <p className="text-[11px] text-slate-700 font-medium">Penyelaras</p>
+                  <p className="text-[11px] text-slate-700 font-medium">Penyelaras G-TEPAT</p>
                   <p className="text-[11px] text-slate-500">Sekolah Kebangsaan Kepawa</p>
                 </div>
               </div>
 
               {/* 2. Disemak oleh (PK Kurikulum) */}
               <div>
-                <p className="font-medium text-xs text-slate-700 mb-2">Disemak oleh:</p>
-                <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
-                  <img
-                    src="/signatures/sign-pk-kurikulum.png"
-                    alt="Tandatangan PK Kurikulum"
-                    className="h-[50px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
-                  />
+                <p className="font-medium text-xs text-slate-600 mb-1">Disemak oleh:</p>
+                <div className="h-[80px] flex items-end justify-start pl-2 -mb-[7px]">
+                  {previewPkSig && (
+                    <img
+                      src={previewPkSig}
+                      alt="Tandatangan PK Kurikulum"
+                      className="h-[74px] w-auto max-w-[190px] object-contain object-left-bottom"
+                    />
+                  )}
                 </div>
-                <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                   <p className="font-extrabold uppercase text-[11px] text-slate-900">
                     (PN. {(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})
                   </p>
@@ -692,15 +744,17 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
               {/* 3. Disahkan oleh (Guru Besar) */}
               <div>
-                <p className="font-medium text-xs text-slate-700 mb-2">Disahkan oleh:</p>
-                <div className="h-[62px] flex items-end justify-start pl-1 pb-1">
-                  <img
-                    src="/signatures/sign-guru-besar.png"
-                    alt="Tandatangan Guru Besar"
-                    className="h-[52px] w-auto max-w-[165px] object-contain object-left-bottom mix-blend-multiply"
-                  />
+                <p className="font-medium text-xs text-slate-600 mb-1">Disahkan oleh:</p>
+                <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+                  {previewGbSig && (
+                    <img
+                      src={previewGbSig}
+                      alt="Tandatangan Guru Besar"
+                      className="h-[76px] w-auto max-w-[175px] object-contain object-left-bottom"
+                    />
+                  )}
                 </div>
-                <div className="border-t border-slate-500 pt-1.5 leading-snug">
+                <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                   <p className="font-extrabold uppercase text-[11px] text-slate-900">
                     (EN. {(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})
                   </p>
@@ -721,6 +775,14 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         </div>
 
       </div>
+
+      <SignatureManagerModal
+        isOpen={isSigManagerOpen}
+        onClose={() => setIsSigManagerOpen(false)}
+        settings={settings}
+        onShowToast={onShowToast || (() => {})}
+        onSaved={(updated) => setSigConfig(updated)}
+      />
     </div>
   );
 };

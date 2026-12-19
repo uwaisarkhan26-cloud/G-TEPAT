@@ -95,7 +95,7 @@ service cloud.firestore {
 
     function isValidSchoolSettings(data) {
       return data.keys().hasAll(['nama_sekolah', 'kod_sekolah', 'daerah', 'negeri', 'tahun_sesi', 'toleransi_lewat_minit', 'guru_besar', 'pk_pentadbiran', 'updatedBy', 'updatedAt']) &&
-        data.keys().hasOnly(['nama_sekolah', 'kod_sekolah', 'daerah', 'negeri', 'tahun_sesi', 'toleransi_lewat_minit', 'guru_besar', 'pk_pentadbiran', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['nama_sekolah', 'kod_sekolah', 'daerah', 'negeri', 'tahun_sesi', 'toleransi_lewat_minit', 'guru_besar', 'pk_pentadbiran', 'gps_enabled', 'gps_lat', 'gps_lng', 'gps_radius_m', 'sekat_hujung_minggu', 'updatedBy', 'updatedAt']) &&
         data.nama_sekolah is string && data.nama_sekolah.size() >= 1 && data.nama_sekolah.size() <= 120 &&
         data.kod_sekolah is string && data.kod_sekolah.size() >= 1 && data.kod_sekolah.size() <= 20 &&
         data.daerah is string && data.daerah.size() >= 1 && data.daerah.size() <= 80 &&
@@ -104,6 +104,23 @@ service cloud.firestore {
         data.toleransi_lewat_minit is number && data.toleransi_lewat_minit >= 0 && data.toleransi_lewat_minit <= 60 &&
         data.guru_besar is string && data.guru_besar.size() >= 1 && data.guru_besar.size() <= 120 &&
         data.pk_pentadbiran is string && data.pk_pentadbiran.size() >= 1 && data.pk_pentadbiran.size() <= 120 &&
+        (!('gps_enabled' in data) || data.gps_enabled is bool) &&
+        (!('gps_lat' in data) || (data.gps_lat is number && data.gps_lat >= -90 && data.gps_lat <= 90)) &&
+        (!('gps_lng' in data) || (data.gps_lng is number && data.gps_lng >= -180 && data.gps_lng <= 180)) &&
+        (!('gps_radius_m' in data) || (data.gps_radius_m is number && data.gps_radius_m >= 20 && data.gps_radius_m <= 5000)) &&
+        (!('sekat_hujung_minggu' in data) || data.sekat_hujung_minggu is bool) &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolMasterData(data, docId) {
+      return data.keys().hasAll(['docType', 'schemaVersion', 'payloadJson', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['docType', 'schemaVersion', 'payloadJson', 'updatedBy', 'updatedAt']) &&
+        data.docType is string && data.docType.size() <= 20 &&
+        data.docType in ['classes', 'subjects', 'timetable'] &&
+        data.docType == docId &&
+        data.schemaVersion is string && data.schemaVersion.size() >= 1 && data.schemaVersion.size() <= 40 &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 120000 &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
@@ -205,6 +222,26 @@ service cloud.firestore {
         isValidId(configId) &&
         configId == 'main' &&
         isValidSchoolSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /schoolData/{docId} {
+      allow get: if isVerifiedUser() && isValidId(docId) && docId in ['classes', 'subjects', 'timetable'];
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(docId) &&
+        docId in ['classes', 'subjects', 'timetable'] &&
+        isValidSchoolMasterData(incoming(), docId) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(docId) &&
+        docId in ['classes', 'subjects', 'timetable'] &&
+        isValidSchoolMasterData(incoming(), docId) &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time &&
         isAdmin();
