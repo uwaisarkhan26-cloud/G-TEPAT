@@ -18,6 +18,7 @@ import {
 import { AttendanceRecord, SystemSettings } from '../types';
 import { SchoolLogo } from './SchoolLogo';
 import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
+import { buildReportRowsWithOfficialAssembly } from '../utils/officialActivities';
 
 interface LaporanViewProps {
   records: AttendanceRecord[];
@@ -56,12 +57,20 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
   const lewat = filteredRecords.filter(r => r.status === 'LEWAT').length;
   const peratus = total > 0 ? Math.round((tepatMasa / total) * 100) : 100;
 
+  const { rows: reportRows, officialAssemblyCount } = buildReportRowsWithOfficialAssembly(
+    filteredRecords,
+    selectedPeriod,
+    'desc',
+    { includeOfficial: true, referenceDate: now }
+  );
+
   const handleExportCsv = () => {
     const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = ['Bil,Tarikh,Masa,Slot,Nama Guru,Kelas,Mata Pelajaran,Status,Catatan'];
-    filteredRecords.forEach((r, idx) => {
+    let csvSeq = 0;
+    reportRows.forEach((r) => {
       rows.push([
-        idx + 1,
+        r.isOfficialActivity ? 'RASMI' : ++csvSeq,
         r.tarikh,
         r.masa,
         formatSlotBadgeLabel(r.slotId),
@@ -255,9 +264,18 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
 
       {/* Tabulation Table of Attendance in Report View */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-          <h4 className="text-sm font-bold text-slate-800">Senarai Terperinci Log Kehadiran PdP</h4>
-          <span className="text-xs font-semibold text-slate-500">Menunjukkan {filteredRecords.length} rekod</span>
+        <div className="p-5 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-sm font-bold text-slate-800">Senarai Terperinci Log Kehadiran PdP</h4>
+            {officialAssemblyCount > 0 && (
+              <p className="text-[11px] text-indigo-700 mt-0.5">
+                Termasuk <strong>{officialAssemblyCount} sesi Perhimpunan Rasmi (Isnin 07:00–07:30)</strong> sebagai Aktiviti Rasmi Sekolah (dikecualikan daripada KPI guru).
+              </p>
+            )}
+          </div>
+          <span className="text-xs font-semibold text-slate-500">
+            {filteredRecords.length} rekod guru{officialAssemblyCount > 0 ? ` + ${officialAssemblyCount} aktiviti rasmi` : ''}
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -274,40 +292,73 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filteredRecords.length === 0 ? (
+              {reportRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-slate-400 italic">
                     Tiada rekod kehadiran dijumpai.
                   </td>
                 </tr>
               ) : (
-                filteredRecords.map((r, index) => (
-                  <tr key={r.id} className="hover:bg-slate-50 transition">
-                    <td className="p-3.5 pl-5 font-bold text-slate-400">{index + 1}</td>
-                    <td className="p-3.5">
-                      <div className="font-bold text-slate-900">{r.tarikh}</div>
-                      <div className="text-[10px] text-slate-400 font-mono flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-slate-400" /> {r.masa}
-                        </span>
-                        <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-semibold">
-                          {formatSlotBadgeLabel(r.slotId)}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="p-3.5 font-bold text-slate-800">{r.guru}</td>
-                    <td className="p-3.5 font-extrabold text-kepawa-800">{r.kelas}</td>
-                    <td className="p-3.5 font-medium text-slate-700">{r.subjek}</td>
-                    <td className="p-3.5 text-center">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase ${
-                        r.status === 'TEPAT MASA' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
-                      }`}>
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-slate-500 italic text-[11px]">{r.catatan || '-'}</td>
-                  </tr>
-                ))
+                (() => {
+                  let tableSeq = 0;
+                  return reportRows.map((r) => {
+                    if (r.isOfficialActivity) {
+                      return (
+                        <tr key={r.id} className="bg-indigo-50/70 hover:bg-indigo-50 transition text-indigo-950">
+                          <td className="p-3.5 pl-5 font-black text-[10px] text-indigo-700">RASMI</td>
+                          <td className="p-3.5">
+                            <div className="font-bold text-indigo-950">{r.tarikh}</div>
+                            <div className="text-[10px] text-indigo-700 font-mono flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-indigo-500" /> {r.masa}
+                              </span>
+                              <span className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800 font-semibold">
+                                {formatSlotBadgeLabel(r.slotId)}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="p-3.5 font-bold text-indigo-950">{r.guru}</td>
+                          <td className="p-3.5 font-extrabold text-indigo-800">{r.kelas}</td>
+                          <td className="p-3.5 font-bold text-indigo-900">{r.subjek}</td>
+                          <td className="p-3.5 text-center">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase bg-indigo-100 text-indigo-900 border border-indigo-300">
+                              {r.status}
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-indigo-900/80 italic text-[11px]">{r.catatan}</td>
+                        </tr>
+                      );
+                    }
+                    tableSeq += 1;
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50 transition">
+                        <td className="p-3.5 pl-5 font-bold text-slate-400">{tableSeq}</td>
+                        <td className="p-3.5">
+                          <div className="font-bold text-slate-900">{r.tarikh}</div>
+                          <div className="text-[10px] text-slate-400 font-mono flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-slate-400" /> {r.masa}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-semibold">
+                              {formatSlotBadgeLabel(r.slotId)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="p-3.5 font-bold text-slate-800">{r.guru}</td>
+                        <td className="p-3.5 font-extrabold text-kepawa-800">{r.kelas}</td>
+                        <td className="p-3.5 font-medium text-slate-700">{r.subjek}</td>
+                        <td className="p-3.5 text-center">
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase ${
+                            r.status === 'TEPAT MASA' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
+                          }`}>
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-slate-500 italic text-[11px]">{r.catatan || '-'}</td>
+                      </tr>
+                    );
+                  });
+                })()
               )}
             </tbody>
           </table>

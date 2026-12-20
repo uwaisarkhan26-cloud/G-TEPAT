@@ -6,6 +6,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { StorageService } from '../services/storageService';
 import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
+import { buildReportRowsWithOfficialAssembly } from '../utils/officialActivities';
 import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
 import { SignatureManagerModal } from './SignatureManagerModal';
 import {
@@ -76,6 +77,16 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   const lewat = filteredRecords.filter(r => r.status === 'LEWAT').length;
   const peratus = total > 0 ? Math.round((tepat / total) * 100) : 100;
 
+  const { rows: reportRows, officialAssemblyCount } = buildReportRowsWithOfficialAssembly(
+    filteredRecords,
+    dateFilter,
+    'asc',
+    {
+      includeOfficial: statusFilter === 'all' && selectedClass === 'all',
+      referenceDate: now
+    }
+  );
+
   // Grouping by subject for summary table
   const subjectSummary: Record<string, { total: number; tepat: number; lewat: number }> = {};
   filteredRecords.forEach(r => {
@@ -95,13 +106,30 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
     const sigPenyelarasSrc = resolveSignatureSrc('penyelaras', sigConfig, true);
     const sigPkSrc = resolveSignatureSrc('pk_kurikulum', sigConfig, true);
     const sigGbSrc = resolveSignatureSrc('guru_besar', sigConfig, true);
-    const rowsHtml = filteredRecords.length === 0
+    let realSeq = 0;
+    const rowsHtml = reportRows.length === 0
       ? `<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b;font-style:italic;">Tiada rekod kehadiran ditemui bagi tapisan yang dipilih.</td></tr>`
-      : filteredRecords
-          .map(
-            (r, idx) => `
+      : reportRows
+          .map((r) => {
+            if (r.isOfficialActivity) {
+              return `
+          <tr style="background:#eef2ff;color:#1e1b4b;">
+            <td style="text-align:center;font-weight:800;font-size:8.5px;">RASMI</td>
+            <td style="font-family:monospace;font-weight:700;">${escapeHtml(r.tarikh)}</td>
+            <td style="font-family:monospace;text-align:center;font-weight:700;">${escapeHtml(r.masa)}</td>
+            <td style="font-family:monospace;text-align:center;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
+            <td style="font-weight:700;">${escapeHtml(r.guru)}</td>
+            <td style="text-align:center;font-weight:800;">${escapeHtml(r.kelas)}</td>
+            <td style="font-weight:700;">${escapeHtml(r.subjek)}</td>
+            <td style="text-align:center;font-weight:800;font-size:8.5px;">${escapeHtml(r.status)}</td>
+            <td style="font-style:italic;">${escapeHtml(r.catatan)}</td>
+          </tr>
+        `;
+            }
+            realSeq += 1;
+            return `
           <tr>
-            <td style="text-align:center;font-weight:700;">${idx + 1}</td>
+            <td style="text-align:center;font-weight:700;">${realSeq}</td>
             <td style="font-family:monospace;">${escapeHtml(r.tarikh)}</td>
             <td style="font-family:monospace;text-align:center;font-weight:700;">${escapeHtml(r.masa)}</td>
             <td style="font-family:monospace;text-align:center;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
@@ -111,8 +139,8 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             <td style="text-align:center;font-weight:800;">${escapeHtml(r.status)}</td>
             <td>${escapeHtml(r.catatan || '-')}</td>
           </tr>
-        `
-          )
+        `;
+          })
           .join('');
 
     const html = `<!DOCTYPE html>
@@ -183,6 +211,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
+      ${officialAssemblyCount > 0 ? `<p style="font-size:9px;color:#334155;font-style:italic;margin-top:6px;">* Baris <strong>Perhimpunan Rasmi (Isnin 07:00–07:30)</strong> dimasukkan secara automatik sebagai <strong>Aktiviti Rasmi Sekolah</strong> (${officialAssemblyCount} sesi) dan dikecualikan daripada kiraan KPI Tepat Masa/Lewat guru.</p>` : ''}
       <div class="signs">
         <div>
           <div class="sig-title">Disediakan oleh:</div>
@@ -240,13 +269,14 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
     doc.setFontSize(9);
     doc.text(`Tarikh Cetakan: ${formattedDate}   |   Jumlah: ${total}   |   Tepat Masa: ${tepat}   |   Lewat: ${lewat}   |   Ketepatan: ${peratus}%`, 105, 29, { align: 'center' });
 
+    let pdfSeq = 0;
     autoTable(doc, {
       startY: 35,
       head: [['Bil', 'Tarikh', 'Masa', 'Slot', 'Nama Guru', 'Kelas', 'Subjek', 'Status', 'Catatan']],
       body:
-        filteredRecords.length > 0
-          ? filteredRecords.map((r, i) => [
-              String(i + 1),
+        reportRows.length > 0
+          ? reportRows.map((r) => [
+              r.isOfficialActivity ? 'RASMI' : String(++pdfSeq),
               r.tarikh,
               r.masa,
               formatSlotBadgeLabel(r.slotId),
@@ -257,8 +287,15 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
               r.catatan || '-'
             ])
           : [['-', '-', '-', '-', 'Tiada rekod kehadiran', '-', '-', '-', '-']],
-      styles: { fontSize: 7.5, cellPadding: 2 },
-      headStyles: { fillColor: [15, 23, 42] }
+      styles: { fontSize: 7.2, cellPadding: 2 },
+      headStyles: { fillColor: [15, 23, 42] },
+      didParseCell: (data) => {
+        if (data.section === 'body' && reportRows[data.row.index]?.isOfficialActivity) {
+          data.cell.styles.fillColor = [238, 242, 255];
+          data.cell.styles.textColor = [30, 27, 75];
+          data.cell.styles.fontStyle = 'bold';
+        }
+      }
     });
 
     const finalY = (doc as any).lastAutoTable?.finalY || 120;
@@ -337,9 +374,10 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   const handleExportCsv = () => {
     const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = ['Bil,Tarikh,Masa,Slot,Nama Guru,Kelas,Mata Pelajaran,Status,Catatan'];
-    filteredRecords.forEach((r, idx) => {
+    let csvSeq = 0;
+    reportRows.forEach((r) => {
       rows.push([
-        idx + 1,
+        r.isOfficialActivity ? 'RASMI' : ++csvSeq,
         r.tarikh,
         r.masa,
         formatSlotBadgeLabel(r.slotId),
@@ -607,6 +645,9 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
             <p className="text-[11px] text-slate-600 mt-3 italic leading-relaxed">
               * Nota: Jarak masa imbasan <strong>Tepat Masa</strong> ialah <strong>5 minit sebelum</strong> hingga <strong>{settings.toleransi_lewat_minit || 5} minit selepas</strong> waktu mula slot (contoh sesi 7.00 pagi: <strong>06:55 – 07:05 PG</strong>). Sasaran ketepatan sekolah ialah sekurang-kurangnya <strong>95.0%</strong>.
+              {officialAssemblyCount > 0 && (
+                <> Baris <strong>Perhimpunan Rasmi (Isnin 07:00–07:30)</strong> dipaparkan automatik sebagai <strong>Aktiviti Rasmi Sekolah</strong> ({officialAssemblyCount} sesi) dan dikecualikan daripada kiraan KPI guru.</>
+              )}
             </p>
           </div>
 
@@ -632,34 +673,61 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-300">
-                  {filteredRecords.length === 0 ? (
+                  {reportRows.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="p-6 text-center text-slate-500 italic">
                         Tiada rekod kehadiran ditemui bagi tapisan yang dipilih.
                       </td>
                     </tr>
                   ) : (
-                    filteredRecords.map((r, index) => (
-                      <tr key={r.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}>
-                        <td className="p-2 border-r border-slate-300 text-center font-bold">{index + 1}</td>
-                        <td className="p-2 border-r border-slate-300 font-mono text-[10px]">{r.tarikh}</td>
-                        <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-bold">{r.masa}</td>
-                        <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-semibold text-slate-700">
-                          {formatSlotBadgeLabel(r.slotId)}
-                        </td>
-                        <td className="p-2 border-r border-slate-300 font-bold text-slate-900">{r.guru}</td>
-                        <td className="p-2 border-r border-slate-300 text-center font-extrabold text-slate-800">{r.kelas}</td>
-                        <td className="p-2 border-r border-slate-300 font-medium text-slate-700">{r.subjek}</td>
-                        <td className="p-2 border-r border-slate-300 text-center font-bold">
-                          <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
-                            r.status === 'TEPAT MASA' ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' : 'bg-amber-100 text-amber-900 border border-amber-300'
-                          }`}>
-                            {r.status}
-                          </span>
-                        </td>
-                        <td className="p-2 text-slate-600 italic text-[10px]">{r.catatan || '-'}</td>
-                      </tr>
-                    ))
+                    (() => {
+                      let tableSeq = 0;
+                      return reportRows.map((r) => {
+                        if (r.isOfficialActivity) {
+                          return (
+                            <tr key={r.id} className="bg-indigo-50/80 text-indigo-950">
+                              <td className="p-2 border-r border-slate-300 text-center font-black text-[9px] text-indigo-800">RASMI</td>
+                              <td className="p-2 border-r border-slate-300 font-mono text-[10px] font-bold">{r.tarikh}</td>
+                              <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-bold">{r.masa}</td>
+                              <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-semibold text-indigo-800">
+                                {formatSlotBadgeLabel(r.slotId)}
+                              </td>
+                              <td className="p-2 border-r border-slate-300 font-bold text-indigo-950">{r.guru}</td>
+                              <td className="p-2 border-r border-slate-300 text-center font-extrabold text-indigo-900">{r.kelas}</td>
+                              <td className="p-2 border-r border-slate-300 font-bold text-indigo-900">{r.subjek}</td>
+                              <td className="p-2 border-r border-slate-300 text-center font-bold">
+                                <span className="inline-block px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase bg-indigo-100 text-indigo-900 border border-indigo-300">
+                                  {r.status}
+                                </span>
+                              </td>
+                              <td className="p-2 text-indigo-900/90 italic text-[10px]">{r.catatan}</td>
+                            </tr>
+                          );
+                        }
+                        tableSeq += 1;
+                        return (
+                          <tr key={r.id} className={tableSeq % 2 === 1 ? 'bg-white' : 'bg-slate-50/80'}>
+                            <td className="p-2 border-r border-slate-300 text-center font-bold">{tableSeq}</td>
+                            <td className="p-2 border-r border-slate-300 font-mono text-[10px]">{r.tarikh}</td>
+                            <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-bold">{r.masa}</td>
+                            <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-semibold text-slate-700">
+                              {formatSlotBadgeLabel(r.slotId)}
+                            </td>
+                            <td className="p-2 border-r border-slate-300 font-bold text-slate-900">{r.guru}</td>
+                            <td className="p-2 border-r border-slate-300 text-center font-extrabold text-slate-800">{r.kelas}</td>
+                            <td className="p-2 border-r border-slate-300 font-medium text-slate-700">{r.subjek}</td>
+                            <td className="p-2 border-r border-slate-300 text-center font-bold">
+                              <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                r.status === 'TEPAT MASA' ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' : 'bg-amber-100 text-amber-900 border border-amber-300'
+                              }`}>
+                                {r.status}
+                              </span>
+                            </td>
+                            <td className="p-2 text-slate-600 italic text-[10px]">{r.catatan || '-'}</td>
+                          </tr>
+                        );
+                      });
+                    })()
                   )}
                 </tbody>
               </table>
