@@ -374,27 +374,33 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
           </div>
         )}
 
-        {/* Live Scan Window Indicator (±5 Minutes Around 07:00 & Slot Start) */}
+        {/* Live Scan Window Indicator (dynamic tolerance around slot start) */}
         <div className={`mt-3.5 p-3 rounded-2xl border text-left max-w-xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 ${
-          timingEval.status === 'TEPAT MASA'
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-            : 'bg-amber-50 border-amber-300 text-amber-950'
+          timingEval.isOutsideSchoolHours
+            ? 'bg-rose-50 border-rose-200 text-rose-950'
+            : timingEval.status === 'TEPAT MASA'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              : 'bg-amber-50 border-amber-300 text-amber-950'
         }`}>
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-              timingEval.status === 'TEPAT MASA' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'
+              timingEval.isOutsideSchoolHours
+                ? 'bg-rose-600 text-white'
+                : timingEval.status === 'TEPAT MASA'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-amber-500 text-slate-950'
             }`}>
               <Clock className="w-4 h-4" />
             </div>
             <div className="text-[11px] leading-snug min-w-0 flex-1">
               <div className="font-black flex items-center justify-between sm:justify-start flex-wrap gap-1.5">
                 <span className="truncate">
-                  {timingEval.isKokumWindow
-                    ? `Kokurikulum Rabu 7.00–8.00 PG (${timingEval.activeSlot.id})`
-                    : timingEval.isOutsideSchoolHours
-                      ? timingEval.isWednesday
-                        ? `PdP Rabu W1 8.00 Pagi (${timingEval.activeSlot.id})`
-                        : `Sesi Utama 7.00 Pagi (${timingEval.activeSlot.id})`
+                  {timingEval.isOutsideSchoolHours
+                    ? !timingEval.isSchoolDay
+                      ? 'Di Luar Hari Persekolahan'
+                      : 'Di Luar Waktu Sesi Sekolah'
+                    : timingEval.isKokumWindow
+                      ? `Kokurikulum Rabu 7.00–8.00 PG (${timingEval.activeSlot.id})`
                       : `${timingEval.activeSlot.id} (${timingEval.activeSlot.code})`}
                 </span>
                 <span className="font-mono px-1.5 py-0.5 rounded bg-white/90 border border-slate-200 text-[10px] text-slate-800 shrink-0">
@@ -402,29 +408,35 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
                 </span>
               </div>
               <div className="text-[11px] mt-1 font-medium text-slate-700 leading-relaxed">
-                {timingEval.isWednesday ? (
+                {timingEval.isOutsideSchoolHours ? (
+                  <>{timingEval.reasonNote} &bull; Zon rasmi {timingEval.activeSlot.id}: <strong>{timingEval.windowDisplay}</strong></>
+                ) : timingEval.isWednesday ? (
                   timingEval.isKokumWindow ? (
                     <>Sukan &amp; Permainan (07:00–08:00 PG · <strong>Semua Guru Bertugas</strong>) &bull; Imbasan PdP W1 dibuka <strong>08:00 PG</strong></>
                   ) : (
-                    <>Zon Tepat Masa (±5 min): <strong>{timingEval.windowDisplay}</strong> &bull; Rabu: Kokum 07:00–08:00, PdP 08:00–13:20</>
+                    <>Zon Tepat Masa (±{toleransiMinit} min): <strong>{timingEval.windowDisplay}</strong> &bull; Rabu: Kokum 07:00–08:00, PdP 08:00–13:20</>
                   )
                 ) : (
-                  <>Zon Tepat Masa (±5 min): <strong>{timingEval.windowDisplay}</strong> &bull; Sesi 7:00 PG dibuka <strong>06:55 – 07:05</strong></>
+                  <>Zon Tepat Masa (±{toleransiMinit} min): <strong>{timingEval.windowDisplay}</strong> &bull; Sesi 7:00 PG dibuka <strong>06:55 – 07:{String(toleransiMinit).padStart(2, '0')}</strong></>
                 )}
               </div>
             </div>
           </div>
 
           <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wide shrink-0 text-center sm:self-center ${
-            timingEval.status === 'TEPAT MASA'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-amber-600 text-white'
-          }`}>
-            {timingEval.isKokumWindow
-              ? 'Sesi Kokum Rabu'
+            timingEval.isOutsideSchoolHours
+              ? 'bg-rose-600 text-white'
               : timingEval.status === 'TEPAT MASA'
-                ? 'Zon Tepat Masa'
-                : 'Melebihi +5 Min'}
+                ? 'bg-emerald-600 text-white'
+                : 'bg-amber-600 text-white'
+          }`}>
+            {timingEval.isOutsideSchoolHours
+              ? 'Di Luar Waktu'
+              : timingEval.isKokumWindow
+                ? 'Sesi Kokum Rabu'
+                : timingEval.status === 'TEPAT MASA'
+                  ? 'Zon Tepat Masa'
+                  : `Lewat (+>${toleransiMinit} Min)`}
           </span>
         </div>
 

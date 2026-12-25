@@ -1,151 +1,70 @@
 import { User, ClassItem, SubjectItem, TimeSlot, TimetableSlot, AttendanceRecord, SystemSettings, Student } from '../types';
 
 export const TIMETABLE_SCHEMA_VERSION = 'SKK_2027_INDUK_SIRI_1_V6';
+export const STUDENTS_SCHEMA_VERSION = 'SKK_2027_STUDENTS_PDF_V1';
 export const ADMIN_SECURITY_PASSCODE = '#2027';
 export const ACCEPTED_SECURITY_PASSCODES = ['#2027', 'SKK2027', '2027', 'GTEPAT2027', 'ADMIN2027', 'KEPAWA2027'];
 export const DEFAULT_TEMPORARY_PASSWORD = 'XBA6019';
 
-// SENARAI MURID SK KEPAWA SESI 2027
+// SENARAI NAMA MURID SK KEPAWA SESI PERSEKOLAHAN 2027 (Sumber: PDF Rasmi)
 export const INITIAL_STUDENTS: Student[] = [
-  // TAHUN 5 - 5 KUNING
-  {
-    id: 'std_th5_01',
-    nama: 'MOHAMAD AIMAN BIN ERWAN',
-    kelas: '5 KUNING',
-    darjah: 5,
-    no_sb: '150412-12-6123',
-    jantina: 'LELAKI',
-    status: 'aktif',
-    catatan: 'Murid Rasmi Tahun 5 Sesi 2027'
-  },
-  {
-    id: 'std_th5_02',
-    nama: 'NUR AMIRAH BINTI ZAINAL',
-    kelas: '5 KUNING',
-    darjah: 5,
-    no_sb: '150608-12-5884',
-    jantina: 'PEREMPUAN',
-    status: 'aktif'
-  },
-  {
-    id: 'std_th5_03',
-    nama: 'MUHAMMAD DANISH BIN RAHMAN',
-    kelas: '5 KUNING',
-    darjah: 5,
-    no_sb: '150914-12-5101',
-    jantina: 'LELAKI',
-    status: 'aktif'
-  },
+  // TAHUN 1 - 1 JINGGA (3 murid)
+  { id: 'std_th1_01', nama: 'AIDEN ZIQRI BIN ZAIDY', kelas: '1 JINGGA', darjah: 1, no_sb: '200502121299', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th1_02', nama: 'NUR KAIYISAH BINTI MOHD SHAHRIL ANAS', kelas: '1 JINGGA', darjah: 1, no_sb: '201118120050', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th1_03', nama: 'NURWAHIDAH BINTI AWANG BASIR', kelas: '1 JINGGA', darjah: 1, no_sb: '200704120550', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
 
-  // TAHUN 4 - 4 HIJAU
-  {
-    id: 'std_th4_01',
-    nama: 'MOHAMAD RIMAN BIN ERWAN',
-    kelas: '4 HIJAU',
-    darjah: 4,
-    no_sb: '160825-12-7019',
-    jantina: 'LELAKI',
-    status: 'aktif',
-    catatan: 'Murid Rasmi Tahun 4 Sesi 2027'
-  },
-  {
-    id: 'std_th4_02',
-    nama: 'DAYANG NURSYAFIQAH BINTI AZMAN',
-    kelas: '4 HIJAU',
-    darjah: 4,
-    no_sb: '160312-12-6320',
-    jantina: 'PEREMPUAN',
-    status: 'aktif'
-  },
-  {
-    id: 'std_th4_03',
-    nama: 'AQIL HAKIMI BIN JALAL',
-    kelas: '4 HIJAU',
-    darjah: 4,
-    no_sb: '161102-12-5531',
-    jantina: 'LELAKI',
-    status: 'aktif'
-  },
+  // TAHUN 2 - 2 BIRU (11 murid)
+  { id: 'std_th2_01', nama: 'ABDUL FIRDHAN BIN ABDUL KALID', kelas: '2 BIRU', darjah: 2, no_sb: '190112120331', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_02', nama: 'MOHAMAD RADIF BIN MOHD RAFFIE', kelas: '2 BIRU', darjah: 2, no_sb: '191113120477', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_03', nama: 'MOHAMAD SYAHEZWAN BIN MAT SANI', kelas: '2 BIRU', darjah: 2, no_sb: '190403120817', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_04', nama: 'MOHAMMAD NAZRULNIZAN BIN SAFAR', kelas: '2 BIRU', darjah: 2, no_sb: '190726121195', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_05', nama: 'MUHAMMAD NAIM MIKHAIL BIN MOHD AYYUB', kelas: '2 BIRU', darjah: 2, no_sb: '190623120747', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_06', nama: 'MUHAMMAD QASH AIRIL ERRYZAM BIN ROSLIM', kelas: '2 BIRU', darjah: 2, no_sb: '190829121411', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_07', nama: 'NUR ALFERA QAISARA BINTI AZRIZAN', kelas: '2 BIRU', darjah: 2, no_sb: '191019120796', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_08', nama: 'NUR MAISARAH BINTI MOHD YASSIN', kelas: '2 BIRU', darjah: 2, no_sb: '191107120606', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_09', nama: 'NUR MIA ALLESYA BINTI ABDULLAH', kelas: '2 BIRU', darjah: 2, no_sb: '190703120982', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_10', nama: 'RAYYAN SYAHMI BIN BAKIR', kelas: '2 BIRU', darjah: 2, no_sb: '190520120891', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th2_11', nama: 'YUSUFF UWAIS EL QORNY BIN KHAYSAR', kelas: '2 BIRU', darjah: 2, no_sb: '191224120023', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
 
-  // TAHUN 1 - 1 JINGGA
-  {
-    id: 'std_th1_01',
-    nama: 'MUHAMMAD ARYAN BIN ROSLAN',
-    kelas: '1 JINGGA',
-    darjah: 1,
-    no_sb: '190214-12-6111',
-    jantina: 'LELAKI',
-    status: 'aktif'
-  },
-  {
-    id: 'std_th1_02',
-    nama: 'NUR DAMIA BATRISYIA BINTI KHAIRUL',
-    kelas: '1 JINGGA',
-    darjah: 1,
-    no_sb: '190520-12-5222',
-    jantina: 'PEREMPUAN',
-    status: 'aktif'
-  },
+  // TAHUN 3 - 3 UNGU (6 murid)
+  { id: 'std_th3_01', nama: 'MOHAMAD AIDIL KHAIRUDIN BIN MOHD FADZLEY', kelas: '3 UNGU', darjah: 3, no_sb: '180627120841', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th3_02', nama: 'MOHAMMAD AIDIL FAZWAN BIN ALMANZO', kelas: '3 UNGU', darjah: 3, no_sb: '180204150109', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th3_03', nama: 'AFIF DANIAL BIN SUZAIMAN', kelas: '3 UNGU', darjah: 3, no_sb: '181126120477', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th3_04', nama: 'MOHAMMAD AZIE FIRDAUS BIN RASMON', kelas: '3 UNGU', darjah: 3, no_sb: '180421120555', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th3_05', nama: 'MUHAMMAD IQBAL BIN JUWAT', kelas: '3 UNGU', darjah: 3, no_sb: '180108120495', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th3_06', nama: 'MOHAMMAD ZAQUAN ASHRAF BIN YASMIN', kelas: '3 UNGU', darjah: 3, no_sb: '180207120589', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
 
-  // TAHUN 2 - 2 BIRU
-  {
-    id: 'std_th2_01',
-    nama: 'ALIF RAYYAN BIN SHAMSUL',
-    kelas: '2 BIRU',
-    darjah: 2,
-    no_sb: '180315-12-5333',
-    jantina: 'LELAKI',
-    status: 'aktif'
-  },
-  {
-    id: 'std_th2_02',
-    nama: 'SITI AISYAH BINTI HAMID',
-    kelas: '2 BIRU',
-    darjah: 2,
-    no_sb: '180722-12-6444',
-    jantina: 'PEREMPUAN',
-    status: 'aktif'
-  },
+  // TAHUN 4 - 4 HIJAU (11 murid)
+  { id: 'std_th4_01', nama: 'ALIF ASYRAAF MUZAFFAR BIN ASNIH', kelas: '4 HIJAU', darjah: 4, no_sb: '170303120299', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_02', nama: 'MUHAMMAD DANNYISH BIN DANIEL JOHN', kelas: '4 HIJAU', darjah: 4, no_sb: '161209121012', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_03', nama: 'NUR IZZATUL HIKMAH BT. ABDULLAH', kelas: '4 HIJAU', darjah: 4, no_sb: '170516121834', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_04', nama: 'NOR RARA AZZAHRA BINTI MISSHAZZA DATUL NAHZUAN', kelas: '4 HIJAU', darjah: 4, no_sb: '171014120588', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_05', nama: 'AFSAR KHAN BIN ASAL KHAN', kelas: '4 HIJAU', darjah: 4, no_sb: '171218120555', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_06', nama: 'NUR AIN ADIRA BINTI ROSLIM', kelas: '4 HIJAU', darjah: 4, no_sb: '170228120546', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_07', nama: 'MOHAMAD SAIDIN BIN MOHD SAMAWANG', kelas: '4 HIJAU', darjah: 4, no_sb: '171223120875', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_08', nama: 'NORAZLYANA NATASCHA BT. ALBERT', kelas: '4 HIJAU', darjah: 4, no_sb: '170125121116', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_09', nama: 'MOHAMMAD AFEEF NAIM BIN SAPDIH', kelas: '4 HIJAU', darjah: 4, no_sb: '', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_10', nama: 'MUHAMAD AZIET DENIEL BIN AJIT', kelas: '4 HIJAU', darjah: 4, no_sb: '170819121321', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th4_11', nama: 'DAYANGKU ADREENA BALQIS BT HAMID', kelas: '4 HIJAU', darjah: 4, no_sb: '171117120142', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
 
-  // TAHUN 3 - 3 UNGU
-  {
-    id: 'std_th3_01',
-    nama: 'FARISH ZAFRI BIN MOHD YUSOF',
-    kelas: '3 UNGU',
-    darjah: 3,
-    no_sb: '170119-12-5777',
-    jantina: 'LELAKI',
-    status: 'aktif'
-  },
-  {
-    id: 'std_th3_02',
-    nama: 'NOR FATIHAH BINTI ISMAIL',
-    kelas: '3 UNGU',
-    darjah: 3,
-    no_sb: '170930-12-6888',
-    jantina: 'PEREMPUAN',
-    status: 'aktif'
-  },
+  // TAHUN 5 - 5 KUNING (8 murid)
+  { id: 'std_th5_01', nama: 'ADAM HAFIZI BIN SUZAIMAN', kelas: '5 KUNING', darjah: 5, no_sb: '160914120053', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th5_02', nama: 'AIRA ZAHIRA BINTI ZAIDY', kelas: '5 KUNING', darjah: 5, no_sb: '161209121012', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th5_03', nama: 'AIYU SYAIIN ARYANIE BINTI MAT MODIN', kelas: '5 KUNING', darjah: 5, no_sb: '160111120770', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th5_04', nama: 'FAIZ LUTHFY EL ARKHAN BIN KHAYSAR', kelas: '5 KUNING', darjah: 5, no_sb: '160208120291', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th5_05', nama: 'MOHAMAD RADIE BIN ABDULLAH', kelas: '5 KUNING', darjah: 5, no_sb: '160928120943', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th5_06', nama: 'MUHAMMAD QAYYUM BIN MASMUD', kelas: '5 KUNING', darjah: 5, no_sb: '160511121473', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th5_07', nama: 'NURUL SYUHADAH BINTI HASNI', kelas: '5 KUNING', darjah: 5, no_sb: '160915121306', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th5_08', nama: 'MOHAMMAD RIMAN BIN ERWAN', kelas: '5 KUNING', darjah: 5, no_sb: '161001120117', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
 
-  // TAHUN 6 - 6 MERAH
-  {
-    id: 'std_th6_01',
-    nama: 'ADAM HARITH BIN FAIZAL',
-    kelas: '6 MERAH',
-    darjah: 6,
-    no_sb: '140105-12-5999',
-    jantina: 'LELAKI',
-    status: 'aktif'
-  },
-  {
-    id: 'std_th6_02',
-    nama: 'QISTINA BALQIS BINTI SHAHRUL',
-    kelas: '6 MERAH',
-    darjah: 6,
-    no_sb: '140818-12-6000',
-    jantina: 'PEREMPUAN',
-    status: 'aktif'
-  }
+  // TAHUN 6 - 6 MERAH (7 murid)
+  { id: 'std_th6_01', nama: 'MOHAMAD SYAHRIZAN BINTI MAT SANI', kelas: '6 MERAH', darjah: 6, no_sb: '15011012075', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th6_02', nama: 'MUHAMMAD FADLEY DAUS BIN FAUZI MERZUKEE', kelas: '6 MERAH', darjah: 6, no_sb: '151212121575', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th6_03', nama: 'NUR NAZIHAH BINTI DAHLAN', kelas: '6 MERAH', darjah: 6, no_sb: '151020121052', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th6_04', nama: 'NURDAMIA ERYNA SHAHIRAH BINTI BAKIR', kelas: '6 MERAH', darjah: 6, no_sb: '150309121796', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th6_05', nama: 'NURMOHAMAD RUZAIMIE BIN JAMADIN', kelas: '6 MERAH', darjah: 6, no_sb: '151129120803', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th6_06', nama: 'DAYANGKU ADRIANA BATRISYA', kelas: '6 MERAH', darjah: 6, no_sb: '150114120080', jantina: 'PEREMPUAN', status: 'aktif', catatan: 'Sesi Persekolahan 2027' },
+  { id: 'std_th6_07', nama: 'MOHAMMAD AIMAN BIN ERWAN', kelas: '6 MERAH', darjah: 6, no_sb: '150903120067', jantina: 'LELAKI', status: 'aktif', catatan: 'Sesi Persekolahan 2027' }
 ];
 
 export const INITIAL_SLOTS: TimeSlot[] = [

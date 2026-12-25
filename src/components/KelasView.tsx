@@ -57,11 +57,21 @@ export const KelasView: React.FC<KelasViewProps> = ({
   // Main Tab: 'kelas' vs 'murid'
   const [activeMainTab, setActiveMainTab] = useState<'kelas' | 'murid'>('kelas');
 
-  // Students state (always synced with storage when classes change)
+  // Students state (always synced with storage when classes change or Firestore updates)
   const [students, setStudents] = useState<Student[]>(() => StorageService.getStudents());
   useEffect(() => {
     setStudents(StorageService.getStudents());
   }, [classes]);
+
+  useEffect(() => {
+    const syncStudents = () => setStudents(StorageService.getStudents());
+    window.addEventListener('gtepat-students-updated', syncStudents);
+    window.addEventListener('storage', syncStudents);
+    return () => {
+      window.removeEventListener('gtepat-students-updated', syncStudents);
+      window.removeEventListener('storage', syncStudents);
+    };
+  }, []);
 
   const [studentSearch, setStudentSearch] = useState('');
   const [studentDarjahFilter, setStudentDarjahFilter] = useState('all');

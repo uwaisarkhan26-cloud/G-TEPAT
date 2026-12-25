@@ -16,11 +16,12 @@ import {
   TimetableSlot, 
   AttendanceRecord, 
   SystemSettings, 
-  SessionData 
+  SessionData,
+  Student
 } from './types';
 import { StorageService, stripTeacherTitle } from './services/storageService';
-import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from './data/initialData';
-import { evaluateScanTiming, getLocalDateString } from './utils/attendanceTiming';
+import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, STUDENTS_SCHEMA_VERSION, isSukanRabuTarget } from './data/initialData';
+import { evaluateScanTiming, getLocalDateString, getLocalTimeString, getSlotWindows } from './utils/attendanceTiming';
 import { resolveClassFromQrPayload } from './utils/qrClassMatcher';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -55,13 +56,16 @@ import { auth } from './firebase';
 import {
   ensureFirebaseUserProfile,
   loadSchoolMasterDataFromFirestore,
+  loadSchoolMasterObjectFromFirestore,
   loadSchoolSettingsFromFirestore,
   matchGoogleUserToSchoolAccount,
   resolveFirebaseAdminStatus,
+  saveSchoolMasterDataToFirestore,
   signInWithGoogleFirebase,
   signOutFirebase,
   subscribeAttendanceLive
 } from './services/firebaseService';
+import { SIGNATURES_LOCAL_SAVED_EVENT } from './utils/signatureStorage';
 import { getCurrentGpsPosition, getDistanceMeters } from './utils/gpsHelper';
 
 export default function App() {
@@ -310,9 +314,13 @@ export default function App() {
           Promise.all([
             loadSchoolMasterDataFromFirestore<ClassItem>('classes'),
             loadSchoolMasterDataFromFirestore<SubjectItem>('subjects'),
-            loadSchoolMasterDataFromFirestore<TimetableSlot>('timetable')
+            loadSchoolMasterDataFromFirestore<TimetableSlot>('timetable'),
+            loadSchoolMasterDataFromFirestore<Student>('students'),
+            loadSchoolMasterObjectFromFirestore<Record<string, unknown>>('reliefState'),
+            loadSchoolMasterObjectFromFirestore<Record<string, unknown>>('sukanSchedule'),
+            loadSchoolMasterObjectFromFirestore<Record<string, unknown>>('schoolAssets')
           ])
-            .then(([clsDoc, sbjDoc, ttDoc]) => {
+            .then(([clsDoc, sbjDoc, ttDoc, stdDoc, reliefDoc, sukanDoc, assetsDoc]) => {
               let updated = false;
               if (clsDoc?.items?.length) {
                 StorageService.applyFirestoreMasterData('classes', clsDoc.items);
@@ -325,6 +333,25 @@ export default function App() {
               if (ttDoc?.items?.length) {
                 StorageService.applyFirestoreMasterData('timetable', ttDoc.items);
                 updated = true;
+              }
+              if (stdDoc?.items?.length && stdDoc.schemaVersion === STUDENTS_SCHEMA_VERSION) {
+                StorageService.applyFirestoreMasterData('students', stdDoc.items);
+              } else if (isFbAdmin) {
+                saveSchoolMasterDataToFirestore(
+                  'students',
+                  STUDENTS_SCHEMA_VERSION,
+                  StorageService.getStudents(),
+                  fbUser
+                ).catch(() => {});
+              }
+              if (reliefDoc?.data) {
+                StorageService.applyFirestoreObjectData('reliefState', reliefDoc.data);
+              }
+              if (sukanDoc?.data) {
+                StorageService.applyFirestoreObjectData('sukanSchedule', sukanDoc.data);
+              }
+              if (assetsDoc?.data) {
+                StorageService.applyFirestoreObjectData('schoolAssets', assetsDoc.data);
               }
               if (updated) {
                 setClasses(StorageService.getClasses());
@@ -384,6 +411,16 @@ export default function App() {
     );
     return unsubscribe;
   }, [authReady, firebaseUser, isFirebaseAdmin]);
+
+  useEffect(() => {
+    const syncSignaturesToCloud = () => {
+      if (authReady && firebaseUser?.emailVerified) {
+        StorageService.syncSchoolAssetsToFirestore().catch(() => {});
+      }
+    };
+    window.addEventListener(SIGNATURES_LOCAL_SAVED_EVENT, syncSignaturesToCloud);
+    return () => window.removeEventListener(SIGNATURES_LOCAL_SAVED_EVENT, syncSignaturesToCloud);
+  }, [authReady, firebaseUser]);
 
   const handleLogin = async (
     identifier: string, 
@@ -667,15 +704,20 @@ export default function App() {
         return;
       }
 
-      const isWedSchoolHours = currentDay === 'Rabu' && !timing.isOutsideSchoolHours;
-      const sukanStatus: 'TEPAT MASA' | 'LEWAT' =
-        isWedSchoolHours && currentMins > 8 * 60 + toleranceMins ? 'LEWAT' : 'TEPAT MASA';
+      const scanTimeStr = getLocalTimeString(now);
+      const isValidWedEarlyOrOnTime =
+        currentDay === 'Rabu' && !timing.isOutsideSchoolHours && currentMins <= 8 * 60 + toleranceMins;
+      const sukanStatus: 'TEPAT MASA' | 'LEWAT' = isValidWedEarlyOrOnTime ? 'TEPAT MASA' : 'LEWAT';
       const sukanNote =
         sukanStatus === 'TEPAT MASA'
           ? `Imbasan QR ${SUKAN_RABU_QR_CONFIG.nama} (07:00–08:00 PG) • Guru Bertanggungjawab & Bertugas (Semua Guru) • ${SUKAN_RABU_QR_CONFIG.lokasi}`
-          : `Imbasan QR ${SUKAN_RABU_QR_CONFIG.nama} direkodkan selepas 08:00 PG • Guru Bertanggungjawab & Bertugas (Semua Guru)`;
+          : currentDay !== 'Rabu'
+            ? `Imbasan QR ${SUKAN_RABU_QR_CONFIG.nama} di luar hari Rabu (${currentDay} ${scanTimeStr.slice(0, 5)}) • Sesi rasmi: Rabu 07:00–08:00 PG`
+            : `Lewat — Imbasan QR ${SUKAN_RABU_QR_CONFIG.nama} pada ${scanTimeStr.slice(0, 5)} (Melebihi had 08:00 PG)`;
 
       StorageService.saveAttendanceRecord({
+        tarikh: todayDate,
+        masa: scanTimeStr,
         guru: currentSession.nama,
         kelas: SUKAN_RABU_QR_CONFIG.nama,
         subjek: SUKAN_RABU_QR_CONFIG.subjek,
@@ -693,7 +735,7 @@ export default function App() {
       if (sukanStatus === 'TEPAT MASA') {
         showToast(`Kehadiran bertugas Sukan & Permainan (Rabu 7.00–8.00 PG) bagi ${currentSession.nama} berjaya direkodkan!`, 'success');
       } else {
-        showToast(`Kehadiran Sukan & Permainan (Rabu) direkodkan selepas jam 08:00 pagi.`, 'warning');
+        showToast(sukanNote, 'warning');
       }
 
       setCurrentTab(isAdm ? (stayOnMonitoring ? 'monitoring-live' : 'dashboard') : 'scan-qr');
@@ -750,7 +792,18 @@ export default function App() {
 
     const subjekName = matching ? resolveSubjectLabel(matching.subjek) : 'PdP Utama';
     const slotId = timing.isOutsideSchoolHours && matching ? matching.slotId : activeSlotId;
-    const masaLabel = timing.activeSlot.code || matching?.masa || '07:00-07:30';
+    const allSlotWindows = getSlotWindows(toleranceMins, 5);
+    const resolvedSlotWindow = allSlotWindows.find((w) => w.id === slotId) || timing.activeSlot;
+    const masaLabel = resolvedSlotWindow.code || matching?.masa || '07:00-07:30';
+    const scanTimeStr = getLocalTimeString(now);
+
+    let finalReasonNote = timing.reasonNote;
+    if (timing.isOutsideSchoolHours && matching) {
+      const scanHHMM = scanTimeStr.slice(0, 5);
+      finalReasonNote = !timing.isSchoolDay
+        ? `Di luar hari persekolahan (Imbasan ${scanHHMM} • Slot ${slotId}: ${masaLabel})`
+        : `Lewat — Imbasan ${scanHHMM} di luar waktu sesi sekolah (Slot ${slotId}: ${masaLabel} • Zon tepat masa ${resolvedSlotWindow.windowDisplay})`;
+    }
 
     const dupClass = hasRecentDuplicate(resolvedClassName, slotId);
     if (dupClass) {
@@ -763,12 +816,14 @@ export default function App() {
     }
 
     StorageService.saveAttendanceRecord({
+      tarikh: todayDate,
+      masa: scanTimeStr,
       guru: currentSession.nama,
       kelas: resolvedClassName,
       subjek: subjekName,
       slotId: slotId,
       status: timing.status,
-      catatan: `Imbasan QR ${resolvedClassName} (${currentDay} ${masaLabel}) • ${timing.reasonNote}${slotMismatchNote}`
+      catatan: `Imbasan QR ${resolvedClassName} (${currentDay} ${masaLabel}) • ${finalReasonNote}${slotMismatchNote}`
     });
     refreshData();
     setTimeout(() => {
@@ -785,7 +840,7 @@ export default function App() {
     } else if (timing.status === 'TEPAT MASA') {
       showToast(`Kehadiran TEPAT MASA bagi kelas ${resolvedClassName} (${subjekName}) berjaya direkodkan!`, 'success');
     } else {
-      showToast(`Kehadiran kelas ${resolvedClassName} (${subjekName}) direkodkan (${timing.reasonNote}).`, 'warning');
+      showToast(`Kehadiran kelas ${resolvedClassName} (${subjekName}) direkodkan (${finalReasonNote}).`, 'warning');
     }
     
     if (isAdm) {

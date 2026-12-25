@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Users,
   UserX,
@@ -44,6 +44,29 @@ const WEEKDAYS: Array<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'> = [
   'Jumaat'
 ];
 
+const RELIEF_REASON_OPTIONS = [
+  'Cuti Rehat Khas',
+  'Kursus / Taklimat / Seminar',
+  'Cuti Sakit (MC)',
+  'Mesyuarat Rasmi',
+  'Tugas Rasmi Luar (PPD / JPN / KPM)',
+  'Mengiringi Murid (Sukan / Kokum)',
+  'Cuti Bersalin / Paterniti',
+  'Cuti Tanpa Rekod / Kecemasan',
+  'Urusan Keluarga / Peribadi',
+  'Guru Tidak Hadir',
+  'Slot Perhimpunan',
+  'Lain-lain'
+] as const;
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export const ReliefView: React.FC<ReliefViewProps> = ({
   timetable,
   users,
@@ -51,8 +74,13 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   settings,
   onShowToast
 }) => {
+  const initialReliefState = useMemo(() => StorageService.getReliefState(), []);
   const [selectedDay, setSelectedDay] = useState<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'>('Isnin');
-  const [absentTeachers, setAbsentTeachers] = useState<Record<string, boolean>>({});
+  const [absentTeachers, setAbsentTeachers] = useState<Record<string, boolean>>(initialReliefState.absentTeachers);
+  const [slotReasons, setSlotReasons] = useState<Record<string, string>>(initialReliefState.slotReasons);
+  const [customReasons, setCustomReasons] = useState<Record<string, string>>(initialReliefState.customReasons);
+  const skipNextReliefSyncRef = useRef<boolean>(true);
+  const reliefSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
   const [isSigManagerOpen, setIsSigManagerOpen] = useState<boolean>(false);
   const [sigConfig, setSigConfig] = useState<SignaturesConfigMap>(() => getSignaturesConfig());
@@ -60,6 +88,34 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   const [cachedLogoDataUrl, setCachedLogoDataUrl] = useState<string | null>(null);
   const [generatedPdf, setGeneratedPdf] = useState<{ url: string; filename: string } | null>(null);
   const resolvedSettings = settings || StorageService.getSettings();
+
+  useEffect(() => {
+    if (skipNextReliefSyncRef.current) {
+      skipNextReliefSyncRef.current = false;
+      return;
+    }
+    const nextState = { absentTeachers, slotReasons, customReasons };
+    StorageService.saveReliefState(nextState, false);
+    if (reliefSyncTimerRef.current) clearTimeout(reliefSyncTimerRef.current);
+    reliefSyncTimerRef.current = setTimeout(() => {
+      StorageService.saveReliefState(nextState, true);
+    }, 900);
+    return () => {
+      if (reliefSyncTimerRef.current) clearTimeout(reliefSyncTimerRef.current);
+    };
+  }, [absentTeachers, slotReasons, customReasons]);
+
+  useEffect(() => {
+    const syncReliefFromCloud = () => {
+      const latest = StorageService.getReliefState();
+      skipNextReliefSyncRef.current = true;
+      setAbsentTeachers(latest.absentTeachers);
+      setSlotReasons(latest.slotReasons);
+      setCustomReasons(latest.customReasons);
+    };
+    window.addEventListener('gtepat-relief-updated', syncReliefFromCloud);
+    return () => window.removeEventListener('gtepat-relief-updated', syncReliefFromCloud);
+  }, []);
 
   useEffect(() => {
     const syncSignatures = () => setSigConfig(getSignaturesConfig());
@@ -111,6 +167,42 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     setAbsentTeachers(prev => ({
       ...prev,
       [teacherName]: !prev[teacherName]
+    }));
+  };
+
+  const getSlotReasonKey = (slot: TimetableSlot): string =>
+    `${selectedDay}_${slot.kelas}_${slot.masa || slot.slotId}`;
+
+  const getSelectedReasonOption = (slot: TimetableSlot): string => {
+    const key = getSlotReasonKey(slot);
+    if (slotReasons[key]) return slotReasons[key];
+    const isPerhimpunan =
+      !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
+    return isPerhimpunan ? 'Slot Perhimpunan' : 'Guru Tidak Hadir';
+  };
+
+  const getEffectiveReasonText = (slot: TimetableSlot): string => {
+    const selected = getSelectedReasonOption(slot);
+    if (selected === 'Lain-lain') {
+      const custom = (customReasons[getSlotReasonKey(slot)] || '').trim();
+      return custom || 'Lain-lain';
+    }
+    return selected;
+  };
+
+  const handleReasonChange = (slot: TimetableSlot, newReason: string) => {
+    const key = getSlotReasonKey(slot);
+    setSlotReasons(prev => ({
+      ...prev,
+      [key]: newReason
+    }));
+  };
+
+  const handleCustomReasonChange = (slot: TimetableSlot, value: string) => {
+    const key = getSlotReasonKey(slot);
+    setCustomReasons(prev => ({
+      ...prev,
+      [key]: value
     }));
   };
 
@@ -353,17 +445,16 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
             .map((slot, idx) => {
               const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
               const reliefTeacher = reliefAssignments[uniqueKey] || '(Automatik)';
-              const isPerhimpunan =
-                !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
+              const reasonText = getEffectiveReasonText(slot);
               return `
                 <tr>
                   <td style="text-align:center;font-weight:700;">${idx + 1}</td>
-                  <td style="font-family:monospace;font-weight:700;">${slot.masa || slot.slotId}</td>
-                  <td style="font-weight:800;">${slot.kelas}</td>
-                  <td>${slot.subjek}</td>
-                  <td>${slot.guru || '(Slot Perhimpunan)'}</td>
-                  <td>${isPerhimpunan ? 'Slot Perhimpunan' : 'Guru Tidak Hadir'}</td>
-                  <td style="font-weight:800;color:#6e0c1f;">${reliefTeacher}</td>
+                  <td style="font-family:monospace;font-weight:700;">${escapeHtml(slot.masa || slot.slotId)}</td>
+                  <td style="font-weight:800;">${escapeHtml(slot.kelas)}</td>
+                  <td>${escapeHtml(slot.subjek)}</td>
+                  <td>${escapeHtml(slot.guru || '(Slot Perhimpunan)')}</td>
+                  <td>${escapeHtml(reasonText)}</td>
+                  <td style="font-weight:800;color:#6e0c1f;">${escapeHtml(reliefTeacher)}</td>
                 </tr>
               `;
             })
@@ -394,17 +485,19 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     th { background: #4f0917; color: #fef08a; text-transform: uppercase; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     tr:nth-child(even) td { background: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .note { margin-top: 12px; font-size: 10.5px; color: #334155; background: #fffbeb; border: 1px solid #fcd34d; padding: 8px 10px; border-radius: 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 30px; font-size: 10.5px; }
-    .sig-box { padding-top: 4px; }
-    .sig-role-title { color: #475569; font-weight: 500; margin-bottom: 4px; }
-    .sig-img-wrap { height: 74px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -4px; }
-    .sig-img { width: auto; max-width: 170px; object-fit: contain; object-position: left bottom; }
-    .sig-img-penyelaras { height: 70px; }
-    .sig-img-pk { height: 68px; margin-bottom: -2px; }
-    .sig-img-gb { height: 72px; }
-    .sig-line { width: 90%; max-width: 220px; border-top: 1.5px solid #0f172a; padding-top: 5px; line-height: 1.4; }
-    .sig-role { color: #334155; font-weight: 500; }
-    .sig-school { color: #64748b; }
+    .signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 26px; font-size: 9.5px; break-inside: avoid; }
+    .sig-box { display: flex; flex-direction: column; align-items: flex-start; padding-top: 4px; }
+    .sig-role-title { color: #475569; font-weight: 500; margin-bottom: 2px; }
+    .sig-img-wrap { width: 100%; max-width: 190px; height: 56px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -5px; position: relative; z-index: 2; }
+    .sig-wrap-pk { padding-left: 6px; margin-bottom: -6px; }
+    .sig-wrap-gb { padding-left: 21px; margin-bottom: -7px; }
+    .sig-img { width: auto; object-fit: contain; object-position: left bottom; }
+    .sig-img-penyelaras { height: 53px; max-width: 126px; }
+    .sig-img-pk { height: 51px; max-width: 132px; }
+    .sig-img-gb { height: 53px; max-width: 122px; }
+    .sig-line { width: 100%; max-width: 190px; border-top: 1.4px solid #0f172a; padding-top: 4px; line-height: 1.38; font-size: 8.8px; }
+    .sig-role { color: #334155; font-weight: 600; font-size: 8.3px; }
+    .sig-school { color: #64748b; font-size: 8px; }
   </style>
 </head>
 <body>
@@ -454,7 +547,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     </div>
     <div class="sig-box">
       <div class="sig-role-title">Disemak oleh:</div>
-      <div class="sig-img-wrap">${sigPkPrintSrc ? `<img src="${sigPkPrintSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
+      <div class="sig-img-wrap sig-wrap-pk">${sigPkPrintSrc ? `<img src="${sigPkPrintSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
       <div class="sig-line">
         <strong>(PN. NURTITAH BINTI MEMBUAI)</strong><br/>
         <span class="sig-role">PK Kurikulum</span><br/>
@@ -463,7 +556,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     </div>
     <div class="sig-box">
       <div class="sig-role-title">Disahkan oleh:</div>
-      <div class="sig-img-wrap">${sigGbPrintSrc ? `<img src="${sigGbPrintSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
+      <div class="sig-img-wrap sig-wrap-gb">${sigGbPrintSrc ? `<img src="${sigGbPrintSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
       <div class="sig-line">
         <strong>(EN. MOHD ZAHARI BIN TIBIN)</strong><br/>
         <span class="sig-role">Guru Besar</span><br/>
@@ -611,8 +704,6 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
           ? [['-', '-', '-', 'Tiada slot I-RELIEF diperlukan pada hari ini.', '-', '-', '-']]
           : slotsNeedingRelief.map((slot, idx) => {
               const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-              const isPerhimpunan =
-                !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
               const assignedRelief = reliefAssignments[uniqueKey] || '(Automatik)';
               return [
                 String(idx + 1),
@@ -620,7 +711,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 slot.kelas,
                 slot.subjek,
                 slot.guru || '(Slot Perhimpunan)',
-                isPerhimpunan ? 'Slot Perhimpunan' : 'Guru Tidak Hadir',
+                getEffectiveReasonText(slot),
                 assignedRelief
               ];
             });
@@ -684,19 +775,19 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       ]);
 
       const sigCols = [
-        { x: 14, label: 'Disediakan oleh:', img: sigPenyelaras, w: 39, h: 20.9, offsetX: 2.5, overlapY: 1.0, name: '(PN. NORADILAH BINTI RIBUT)', role: 'Penyelaras G-TEPAT' },
-        { x: 78, label: 'Disemak oleh:', img: sigPk, w: 42, h: 19.2, offsetX: 1.5, overlapY: 1.2, name: '(PN. NURTITAH BINTI MEMBUAI)', role: 'PK Kurikulum' },
-        { x: 142, label: 'Disahkan oleh:', img: sigGb, w: 31, h: 20.8, offsetX: 2.5, overlapY: 1.0, name: '(EN. MOHD ZAHARI BIN TIBIN)', role: 'Guru Besar' }
+        { x: 14, label: 'Disediakan oleh:', img: sigPenyelaras, w: 30.5, h: 16.4, offsetX: 2.5, overlapY: 1.4, name: '(PN. NORADILAH BINTI RIBUT)', role: 'Penyelaras G-TEPAT' },
+        { x: 79, label: 'Disemak oleh:', img: sigPk, w: 33.0, h: 15.1, offsetX: 1.5, overlapY: 1.6, name: '(PN. NURTITAH BINTI MEMBUAI)', role: 'PK Kurikulum' },
+        { x: 144, label: 'Disahkan oleh:', img: sigGb, w: 24.5, h: 16.4, offsetX: 6.4, overlapY: 2.1, name: '(EN. MOHD ZAHARI BIN TIBIN)', role: 'Guru Besar' }
       ];
 
       doc.setDrawColor(15, 23, 42);
-      doc.setLineWidth(0.45);
+      doc.setLineWidth(0.4);
 
       sigCols.forEach((col) => {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8.5);
+        doc.setFontSize(8);
         doc.setTextColor(71, 85, 105);
-        doc.text(col.label, col.x, sigY - 25);
+        doc.text(col.label, col.x, sigY - 18);
         doc.line(col.x, sigY, col.x + 52, sigY);
         if (col.img) {
           try {
@@ -756,12 +847,11 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       slotsNeedingRelief.forEach((slot, idx) => {
         const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
         const reliefTeacher = reliefAssignments[uniqueKey] || '(Automatik)';
-        const isPerhimpunan = !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
         content += `${idx + 1}. Masa: ${slot.masa || slot.slotId}\n`;
         content += `   Kelas: ${slot.kelas}\n`;
         content += `   Subjek: ${slot.subjek}\n`;
         content += `   Guru Asal: ${slot.guru || 'Slot Perhimpunan'}\n`;
-        content += `   Sebab: ${isPerhimpunan ? 'Perhimpunan Rasmi' : 'Guru Tidak Hadir'}\n`;
+        content += `   Sebab: ${getEffectiveReasonText(slot)}\n`;
         content += `   GURU I-RELIEF (AUTOMATIK): ${reliefTeacher}\n`;
         content += `----------------------------------------\n`;
       });
@@ -997,8 +1087,8 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               <tbody className="divide-y divide-amber-500/20 font-medium">
                 {slotsNeedingRelief.map(slot => {
                   const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-                  const isPerhimpunan =
-                    !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
+                  const reasonKey = getSlotReasonKey(slot);
+                  const selectedReason = getSelectedReasonOption(slot);
                   const assignedRelief = reliefAssignments[uniqueKey] || 'Tiada Guru I-RELIEF Tersedia';
 
                   return (
@@ -1009,16 +1099,43 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                       <td className="p-3.5 font-black text-white">{slot.kelas}</td>
                       <td className="p-3.5 font-semibold text-amber-200">{slot.subjek}</td>
                       <td className="p-3.5 text-amber-100/80">{slot.guru || '(Slot Perhimpunan)'}</td>
-                      <td className="p-3.5">
-                        {isPerhimpunan ? (
-                          <span className="px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-black uppercase">
-                            Slot Perhimpunan
+                      <td className="p-3.5 min-w-[195px]">
+                        <div className="space-y-1.5">
+                          <select
+                            aria-label={`Pilih sebab kosong bagi ${slot.kelas} ${slot.masa || slot.slotId}`}
+                            value={selectedReason}
+                            onChange={(e) => handleReasonChange(slot, e.target.value)}
+                            className={`no-print w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-amber-400/70 cursor-pointer transition ${
+                              selectedReason === 'Slot Perhimpunan'
+                                ? 'bg-amber-950/90 text-amber-200 border-amber-400/50'
+                                : selectedReason === 'Cuti Rehat Khas'
+                                  ? 'bg-sky-950/90 text-sky-200 border-sky-400/50'
+                                  : selectedReason === 'Kursus / Taklimat / Seminar'
+                                    ? 'bg-indigo-950/90 text-indigo-200 border-indigo-400/50'
+                                    : selectedReason === 'Cuti Sakit (MC)'
+                                      ? 'bg-orange-950/90 text-orange-200 border-orange-400/50'
+                                      : 'bg-rose-950/90 text-rose-100 border-rose-400/45'
+                            }`}
+                          >
+                            {RELIEF_REASON_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt} className="bg-[#1a0307] text-white">
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                          {selectedReason === 'Lain-lain' && (
+                            <input
+                              type="text"
+                              value={customReasons[reasonKey] || ''}
+                              onChange={(e) => handleCustomReasonChange(slot, e.target.value)}
+                              placeholder="Nyatakan sebab..."
+                              className="no-print w-full rounded-lg border border-amber-400/45 bg-[#1a0307] px-2.5 py-1 text-[11px] font-semibold text-white placeholder:text-amber-100/40 focus:outline-none focus:ring-2 focus:ring-amber-400/70"
+                            />
+                          )}
+                          <span className="hidden print:inline font-bold text-slate-900">
+                            {getEffectiveReasonText(slot)}
                           </span>
-                        ) : (
-                          <span className="px-2.5 py-0.5 rounded-md bg-rose-900/80 text-rose-200 border border-rose-400/40 text-[10px] font-black uppercase">
-                            Guru Tidak Hadir
-                          </span>
-                        )}
+                        </div>
                       </td>
                       <td className="p-3.5 pr-5">
                         <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-amber-400/20 to-amber-500/15 text-amber-300 font-black rounded-xl border border-amber-400/50 shadow-xs">
@@ -1160,8 +1277,6 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                     ) : (
                       slotsNeedingRelief.map((slot, idx) => {
                         const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-                        const isPerhimpunan =
-                          !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
                         const assignedRelief = reliefAssignments[uniqueKey] || '(Automatik)';
 
                         return (
@@ -1173,8 +1288,8 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                             <td className="border border-slate-400 p-2.5 font-black">{slot.kelas}</td>
                             <td className="border border-slate-400 p-2.5 font-semibold">{slot.subjek}</td>
                             <td className="border border-slate-400 p-2.5">{slot.guru || '(Slot Perhimpunan)'}</td>
-                            <td className="border border-slate-400 p-2.5">
-                              {isPerhimpunan ? 'Slot Perhimpunan' : 'Guru Tidak Hadir'}
+                            <td className="border border-slate-400 p-2.5 font-medium">
+                              {getEffectiveReasonText(slot)}
                             </td>
                             <td className="border border-slate-400 p-2.5 font-black text-[#4f0917]">
                               {assignedRelief}
@@ -1191,54 +1306,54 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 <strong>Catatan Rasmi:</strong> Guru Besar (<strong>MOHD ZAHARI BIN TIBIN</strong>) dihadkan kepada <strong>1 slot Tahap 1</strong> (Tahun 1&ndash;3) dan <strong>1 slot Tahap 2</strong> (Tahun 4&ndash;6) &mdash; jumlah <strong>2 slot sahaja daripada {weeklyReliefPlan.totalWeeklySessions || 183} slot</strong>.
               </div>
 
-              {/* Signature Footer */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 pt-8 text-xs text-slate-800">
-                <div>
-                  <div className="font-medium text-slate-600 mb-1">Disediakan oleh:</div>
-                  <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+              {/* Signature Footer (Aligned & Balanced Proportions) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 pt-6 text-xs text-slate-800">
+                <div className="flex flex-col items-start">
+                  <div className="font-medium text-xs text-slate-600 mb-0.5">Disediakan oleh:</div>
+                  <div className="w-full max-w-[215px] h-[62px] flex items-end justify-start pl-3 -mb-[6px] relative z-10">
                     {previewPenyelarasSig && (
                       <img
                         src={previewPenyelarasSig}
                         alt="Tandatangan Penyelaras"
-                        className="h-[76px] w-auto max-w-[180px] object-contain object-left-bottom"
+                        className="h-[58px] w-auto max-w-[138px] object-contain object-left-bottom"
                       />
                     )}
                   </div>
-                  <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
+                  <div className="w-full max-w-[215px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                     <div className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NORADILAH BINTI RIBUT)</div>
                     <div className="text-slate-700 font-medium text-[11px]">Penyelaras G-TEPAT</div>
                     <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
                   </div>
                 </div>
-                <div>
-                  <div className="font-medium text-slate-600 mb-1">Disemak oleh:</div>
-                  <div className="h-[80px] flex items-end justify-start pl-2 -mb-[7px]">
+                <div className="flex flex-col items-start">
+                  <div className="font-medium text-xs text-slate-600 mb-0.5">Disemak oleh:</div>
+                  <div className="w-full max-w-[215px] h-[62px] flex items-end justify-start pl-2 -mb-[7px] relative z-10">
                     {previewPkSig && (
                       <img
                         src={previewPkSig}
                         alt="Tandatangan PK Kurikulum"
-                        className="h-[74px] w-auto max-w-[190px] object-contain object-left-bottom"
+                        className="h-[56px] w-auto max-w-[144px] object-contain object-left-bottom"
                       />
                     )}
                   </div>
-                  <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
+                  <div className="w-full max-w-[215px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                     <div className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NURTITAH BINTI MEMBUAI)</div>
                     <div className="text-slate-700 font-medium text-[11px]">PK Kurikulum</div>
                     <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>
                   </div>
                 </div>
-                <div>
-                  <div className="font-medium text-slate-600 mb-1">Disahkan oleh:</div>
-                  <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+                <div className="flex flex-col items-start">
+                  <div className="font-medium text-xs text-slate-600 mb-0.5">Disahkan oleh:</div>
+                  <div className="w-full max-w-[215px] h-[62px] flex items-end justify-start pl-[26px] -mb-[8px] relative z-10">
                     {previewGbSig && (
                       <img
                         src={previewGbSig}
                         alt="Tandatangan Guru Besar"
-                        className="h-[76px] w-auto max-w-[175px] object-contain object-left-bottom"
+                        className="h-[58px] w-auto max-w-[132px] object-contain object-left-bottom"
                       />
                     )}
                   </div>
-                  <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
+                  <div className="w-full max-w-[215px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                     <div className="font-extrabold uppercase text-[11px] text-slate-900">(EN. MOHD ZAHARI BIN TIBIN)</div>
                     <div className="text-slate-700 font-medium text-[11px]">Guru Besar</div>
                     <div className="text-slate-500 text-[11px]">Sekolah Kebangsaan Kepawa</div>

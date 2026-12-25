@@ -58,11 +58,16 @@ function isValidMode(value: unknown): value is SignatureMode {
   return value === 'rasmi' || value === 'lukis' || value === 'muat_naik' || value === 'kosong';
 }
 
-export function saveSignaturesConfig(config: SignaturesConfigMap): void {
+export const SIGNATURES_LOCAL_SAVED_EVENT = 'gtepat-signatures-local-saved';
+
+export function saveSignaturesConfig(config: SignaturesConfigMap, skipRemoteSync = false): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
     window.dispatchEvent(new Event(SIGNATURES_UPDATED_EVENT));
+    if (!skipRemoteSync) {
+      window.dispatchEvent(new Event(SIGNATURES_LOCAL_SAVED_EVENT));
+    }
   } catch (err) {
     console.error('Failed to save signatures config:', err);
   }

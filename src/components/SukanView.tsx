@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Trophy, Printer, CheckCircle2, Clock, ArrowRight, QrCode, Users, Eye, Download, Copy, Check } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Trophy, Printer, CheckCircle2, Clock, ArrowRight, QrCode, Users, Eye, Download, Copy, Check, Edit3, Save, X, Plus, Trash2, RotateCcw } from 'lucide-react';
 import QRCode from 'qrcode';
 import { SchoolLogo } from './SchoolLogo';
 import { QrCodeRenderer } from './QrCodeRenderer';
 import { AttendanceRecord, ClassItem, User } from '../types';
 import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
-import { StorageService } from '../services/storageService';
+import { StorageService, SukanClassSchedule, SukanSlotItem } from '../services/storageService';
 import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from '../data/initialData';
 import { getLocalDateString } from '../utils/attendanceTiming';
 import { resolveSignatureSrc } from '../utils/signatureStorage';
@@ -42,6 +42,23 @@ export const SukanView: React.FC<SukanViewProps> = ({
 }) => {
   const [selectedDarjah, setSelectedDarjah] = useState<number>(1);
   const [isCopiedQr, setIsCopiedQr] = useState(false);
+  const [scheduleOverrides, setScheduleOverrides] = useState<Record<string, SukanClassSchedule>>(
+    () => StorageService.getSukanScheduleOverrides() || {}
+  );
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftSchedule, setDraftSchedule] = useState<SukanClassSchedule | null>(null);
+
+  useEffect(() => {
+    const syncOverrides = () => {
+      setScheduleOverrides(StorageService.getSukanScheduleOverrides() || {});
+    };
+    window.addEventListener('gtepat-sukan-updated', syncOverrides);
+    window.addEventListener('storage', syncOverrides);
+    return () => {
+      window.removeEventListener('gtepat-sukan-updated', syncOverrides);
+      window.removeEventListener('storage', syncOverrides);
+    };
+  }, []);
 
   const activeDutyUsers = useMemo(() => {
     return users && users.length > 0 ? users : INITIAL_USERS;
@@ -201,7 +218,92 @@ export const SukanView: React.FC<SukanViewProps> = ({
     }
   };
 
-  const currentSchedule = sukanData[selectedDarjah];
+  const mergedSukanData: Record<number, ClassScheduleData> = {
+    1: scheduleOverrides['1'] || sukanData[1],
+    2: scheduleOverrides['2'] || sukanData[2],
+    3: scheduleOverrides['3'] || sukanData[3],
+    4: scheduleOverrides['4'] || sukanData[4],
+    5: scheduleOverrides['5'] || sukanData[5],
+    6: scheduleOverrides['6'] || sukanData[6]
+  };
+
+  const currentSchedule = mergedSukanData[selectedDarjah];
+  const hasCustomOverride = Boolean(scheduleOverrides[String(selectedDarjah)]);
+
+  const handleStartEdit = () => {
+    setDraftSchedule({
+      ...currentSchedule,
+      slots: currentSchedule.slots.map(s => ({ ...s }))
+    });
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setDraftSchedule(null);
+    setIsEditing(false);
+  };
+
+  const handleDraftSlotChange = (idx: number, field: keyof SukanSlotItem, value: string | boolean) => {
+    setDraftSchedule(prev => {
+      if (!prev) return prev;
+      const nextSlots = prev.slots.map((slot, i) => (i === idx ? { ...slot, [field]: value } : slot));
+      return { ...prev, slots: nextSlots };
+    });
+  };
+
+  const handleAddDraftSlot = () => {
+    setDraftSchedule(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        slots: [
+          ...prev.slots,
+          { slotNum: `Slot ${prev.slots.length + 1}`, masa: '01.20 - 01.50 petang', subjek: '', guru: '', selari: '' }
+        ]
+      };
+    });
+  };
+
+  const handleRemoveDraftSlot = (idx: number) => {
+    setDraftSchedule(prev => {
+      if (!prev) return prev;
+      if (prev.slots.length <= 1) return prev;
+      return { ...prev, slots: prev.slots.filter((_, i) => i !== idx) };
+    });
+  };
+
+  const handleSaveEdit = () => {
+    if (!draftSchedule) return;
+    const cleanedSlots = draftSchedule.slots.map(s => ({
+      ...s,
+      slotNum: s.slotNum.trim() || 'Slot',
+      masa: s.masa.trim() || '-',
+      subjek: s.subjek.trim() || '-',
+      guru: s.guru.trim() || '-',
+      selari: s.selari?.trim() || undefined
+    }));
+    const updatedClass: SukanClassSchedule = {
+      ...draftSchedule,
+      guruKelas: draftSchedule.guruKelas.trim() || currentSchedule.guruKelas,
+      slots: cleanedSlots
+    };
+    const nextOverrides = { ...scheduleOverrides, [String(selectedDarjah)]: updatedClass };
+    setScheduleOverrides(nextOverrides);
+    StorageService.saveSukanScheduleOverrides(nextOverrides, true);
+    setIsEditing(false);
+    setDraftSchedule(null);
+    onShowToast(`Jadual Rabu ${updatedClass.kelas} berjaya disimpan & disegerak!`, 'success');
+  };
+
+  const handleResetClassSchedule = () => {
+    const nextOverrides = { ...scheduleOverrides };
+    delete nextOverrides[String(selectedDarjah)];
+    setScheduleOverrides(nextOverrides);
+    StorageService.saveSukanScheduleOverrides(nextOverrides, true);
+    setIsEditing(false);
+    setDraftSchedule(null);
+    onShowToast(`Jadual Rabu Tahun ${selectedDarjah} dipulihkan kepada lalai.`, 'info');
+  };
 
   const buildScheduleHtml = (schedulesToPrint: ClassScheduleData[]) => {
     const customLogo = StorageService.getCustomLogo();
@@ -255,26 +357,32 @@ export const SukanView: React.FC<SukanViewProps> = ({
           </div>
 
           <div class="signs">
-            <div>
+            <div class="sig-col">
               <div class="sig-label">Disediakan oleh:</div>
               <div class="sig-img-wrap">${sigPenyelarasSrc ? `<img src="${sigPenyelarasSrc}" class="sig-img sig-img-penyelaras" alt="Tandatangan Penyelaras" />` : ''}</div>
-              <div class="sig-line">(PN. NORADILAH BINTI RIBUT)</div>
-              <div class="sig-role">Penyelaras G-TEPAT</div>
-              <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+              <div class="sig-line">
+                <div>(PN. NORADILAH BINTI RIBUT)</div>
+                <div class="sig-role">Penyelaras G-TEPAT</div>
+                <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+              </div>
             </div>
-            <div>
+            <div class="sig-col">
               <div class="sig-label">Disemak oleh:</div>
-              <div class="sig-img-wrap">${sigPkSrc ? `<img src="${sigPkSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
-              <div class="sig-line">(PN. NURTITAH BINTI MEMBUAI)</div>
-              <div class="sig-role">PK Kurikulum</div>
-              <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+              <div class="sig-img-wrap sig-wrap-pk">${sigPkSrc ? `<img src="${sigPkSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
+              <div class="sig-line">
+                <div>(PN. NURTITAH BINTI MEMBUAI)</div>
+                <div class="sig-role">PK Kurikulum</div>
+                <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+              </div>
             </div>
-            <div>
+            <div class="sig-col">
               <div class="sig-label">Disahkan oleh:</div>
-              <div class="sig-img-wrap">${sigGbSrc ? `<img src="${sigGbSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
-              <div class="sig-line">(EN. MOHD ZAHARI BIN TIBIN)</div>
-              <div class="sig-role">Guru Besar</div>
-              <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+              <div class="sig-img-wrap sig-wrap-gb">${sigGbSrc ? `<img src="${sigGbSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
+              <div class="sig-line">
+                <div>(EN. MOHD ZAHARI BIN TIBIN)</div>
+                <div class="sig-role">Guru Besar</div>
+                <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
+              </div>
             </div>
           </div>
         </div>
@@ -304,16 +412,19 @@ export const SukanView: React.FC<SukanViewProps> = ({
     .kokum-row td { background: #fef3c7; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .rehat-row td { background: #fffbeb; font-weight: 800; color: #92400e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .duty-strip { margin-top: 8px; padding: 6px 8px; border: 1px solid #065f46; background: #ecfdf5; border-radius: 6px; font-size: 9px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 14px; font-size: 9.5px; }
+    .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 14px; font-size: 9px; break-inside: avoid; }
+    .sig-col { display: flex; flex-direction: column; align-items: flex-start; }
     .sig-label { color: #475569; margin-bottom: 2px; font-weight: 500; }
-    .sig-img-wrap { height: 66px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -4px; }
-    .sig-img { width: auto; max-width: 155px; object-fit: contain; object-position: left bottom; }
-    .sig-img-penyelaras { height: 62px; }
-    .sig-img-pk { height: 60px; margin-bottom: -2px; }
-    .sig-img-gb { height: 64px; }
-    .sig-line { width: 88%; max-width: 210px; border-top: 1.5px solid #0f172a; padding-top: 4px; font-weight: 800; }
-    .sig-role { color: #334155; margin-top: 1px; }
-    .sig-school { color: #64748b; margin-top: 1px; }
+    .sig-img-wrap { width: 100%; max-width: 190px; height: 56px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -5px; position: relative; z-index: 2; }
+    .sig-wrap-pk { padding-left: 6px; margin-bottom: -6px; }
+    .sig-wrap-gb { padding-left: 21px; margin-bottom: -7px; }
+    .sig-img { width: auto; object-fit: contain; object-position: left bottom; }
+    .sig-img-penyelaras { height: 53px; max-width: 126px; }
+    .sig-img-pk { height: 51px; max-width: 132px; }
+    .sig-img-gb { height: 53px; max-width: 122px; }
+    .sig-line { width: 100%; max-width: 190px; border-top: 1.4px solid #0f172a; padding-top: 4px; font-weight: 800; font-size: 8.6px; }
+    .sig-role { color: #334155; font-weight: 600; font-size: 8.1px; margin-top: 1px; }
+    .sig-school { color: #64748b; font-weight: 500; font-size: 7.8px; margin-top: 1px; }
   </style>
 </head>
 <body>${pages}</body>
@@ -328,7 +439,7 @@ export const SukanView: React.FC<SukanViewProps> = ({
   };
 
   const handlePrintAll = () => {
-    const allSchedules = [1, 2, 3, 4, 5, 6].map(d => sukanData[d]);
+    const allSchedules = [1, 2, 3, 4, 5, 6].map(d => mergedSukanData[d]);
     printHtmlDocument(buildScheduleHtml(allSchedules), {
       onError: () => onShowToast('Pelayar menyekat dialog cetak terus.', 'warning')
     });
@@ -397,7 +508,13 @@ export const SukanView: React.FC<SukanViewProps> = ({
         ].map(item => (
           <button
             key={item.darjah}
-            onClick={() => setSelectedDarjah(item.darjah)}
+            onClick={() => {
+              if (isEditing) {
+                setIsEditing(false);
+                setDraftSchedule(null);
+              }
+              setSelectedDarjah(item.darjah);
+            }}
             className={`flex-1 min-w-[140px] px-4 py-3 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-2 ${
               selectedDarjah === item.darjah
                 ? 'bg-amber-400 text-[#240509] shadow-md border border-amber-200'
@@ -424,9 +541,72 @@ export const SukanView: React.FC<SukanViewProps> = ({
               Perjumpaan Kokurikulum (7.00 - 8.00 Pagi) & Terus PdP Hari Rabu
             </h2>
           </div>
-          <div className="flex items-center gap-2 text-xs text-amber-200/90 bg-[#1b0307] px-3.5 py-2 rounded-xl border border-amber-500/20">
-            <Clock className="w-4 h-4 text-amber-400" />
-            <span>Guru Kelas: <strong className="text-white">{currentSchedule.guruKelas}</strong></span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 text-xs text-amber-200/90 bg-[#1b0307] px-3.5 py-2 rounded-xl border border-amber-500/20">
+              <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>Guru Kelas: </span>
+              {isEditing && draftSchedule ? (
+                <input
+                  type="text"
+                  value={draftSchedule.guruKelas}
+                  onChange={(e) => setDraftSchedule({ ...draftSchedule, guruKelas: e.target.value })}
+                  className="bg-[#2d070e] border border-amber-400/50 rounded-lg px-2 py-0.5 text-white font-bold text-xs w-52 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                />
+              ) : (
+                <strong className="text-white">{currentSchedule.guruKelas}</strong>
+              )}
+            </div>
+
+            {!isEditing ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleStartEdit}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#240509] text-xs font-black cursor-pointer transition active:scale-95"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Sunting Jadual</span>
+                </button>
+                {hasCustomOverride && (
+                  <button
+                    type="button"
+                    onClick={handleResetClassSchedule}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer transition"
+                    title="Pulihkan jadual kelas ini kepada tetapan asal"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Lalai</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleAddDraftSlot}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 text-xs font-bold cursor-pointer transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Tambah Slot</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveEdit}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#052e22] text-xs font-black cursor-pointer transition active:scale-95"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Simpan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-white/15 text-xs font-bold cursor-pointer transition"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Batal</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -568,10 +748,11 @@ export const SukanView: React.FC<SukanViewProps> = ({
                 <th className="p-4">Mata Pelajaran</th>
                 <th className="p-4">Guru Mata Pelajaran</th>
                 <th className="p-4">Selari / Pemulihan / Catatan</th>
+                {isEditing && <th className="p-4 text-center">Tindakan</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-amber-500/15 text-xs text-amber-100">
-              {currentSchedule.slots.map((slot, index) => (
+              {(isEditing && draftSchedule ? draftSchedule.slots : currentSchedule.slots).map((slot, index) => (
                 <tr 
                   key={index}
                   className={`transition hover:bg-amber-500/5 ${
@@ -579,32 +760,110 @@ export const SukanView: React.FC<SukanViewProps> = ({
                     slot.isRehat ? 'bg-amber-900/30 text-amber-300 font-bold' : ''
                   }`}
                 >
-                  <td className="p-4 font-black whitespace-nowrap">
-                    <span className={`px-2.5 py-1 rounded-lg ${slot.isKokum ? 'bg-amber-400 text-[#240509]' : slot.isRehat ? 'bg-amber-600/40 text-amber-200' : 'bg-[#1b0307] text-amber-300 border border-amber-500/30'}`}>
-                      {slot.slotNum}
-                    </span>
-                  </td>
-                  <td className="p-4 whitespace-nowrap font-medium text-amber-200/90">
-                    {slot.masa}
-                  </td>
-                  <td className="p-4">
-                    <span className={`font-bold ${slot.isKokum ? 'text-amber-300 text-sm' : slot.isRehat ? 'text-amber-400 uppercase tracking-widest' : 'text-white'}`}>
-                      {slot.subjek}
-                    </span>
-                  </td>
-                  <td className="p-4 font-medium text-amber-100/90">
-                    {slot.guru}
-                  </td>
-                  <td className="p-4">
-                    {slot.selari ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/10 text-amber-300 border border-amber-400/30 text-[11px] font-bold">
-                        <ArrowRight className="w-3 h-3 text-amber-400" />
-                        {slot.selari}
-                      </span>
-                    ) : (
-                      <span className="text-amber-400/40">—</span>
-                    )}
-                  </td>
+                  {isEditing ? (
+                    <>
+                      <td className="p-2.5 align-top">
+                        <input
+                          type="text"
+                          value={slot.slotNum}
+                          onChange={(e) => handleDraftSlotChange(index, 'slotNum', e.target.value)}
+                          className="w-28 bg-[#1b0307] border border-amber-500/30 rounded-lg px-2 py-1.5 text-amber-200 font-bold text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                        <div className="mt-1.5 flex items-center gap-2 text-[10px] text-amber-200/80">
+                          <label className="inline-flex items-center gap-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(slot.isKokum)}
+                              onChange={(e) => handleDraftSlotChange(index, 'isKokum', e.target.checked)}
+                              className="accent-amber-400"
+                            />
+                            Kokum
+                          </label>
+                          <label className="inline-flex items-center gap-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(slot.isRehat)}
+                              onChange={(e) => handleDraftSlotChange(index, 'isRehat', e.target.checked)}
+                              className="accent-amber-400"
+                            />
+                            Rehat
+                          </label>
+                        </div>
+                      </td>
+                      <td className="p-2.5 align-top">
+                        <input
+                          type="text"
+                          value={slot.masa}
+                          onChange={(e) => handleDraftSlotChange(index, 'masa', e.target.value)}
+                          className="w-40 bg-[#1b0307] border border-amber-500/30 rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                      </td>
+                      <td className="p-2.5 align-top">
+                        <input
+                          type="text"
+                          value={slot.subjek}
+                          onChange={(e) => handleDraftSlotChange(index, 'subjek', e.target.value)}
+                          className="w-full min-w-[180px] bg-[#1b0307] border border-amber-500/30 rounded-lg px-2 py-1.5 text-white font-semibold text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                      </td>
+                      <td className="p-2.5 align-top">
+                        <input
+                          type="text"
+                          value={slot.guru}
+                          onChange={(e) => handleDraftSlotChange(index, 'guru', e.target.value)}
+                          className="w-full min-w-[180px] bg-[#1b0307] border border-amber-500/30 rounded-lg px-2 py-1.5 text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                      </td>
+                      <td className="p-2.5 align-top">
+                        <input
+                          type="text"
+                          value={slot.selari || ''}
+                          placeholder="Tiada"
+                          onChange={(e) => handleDraftSlotChange(index, 'selari', e.target.value)}
+                          className="w-full min-w-[140px] bg-[#1b0307] border border-amber-500/30 rounded-lg px-2 py-1.5 text-amber-200 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                      </td>
+                      <td className="p-2.5 align-top text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDraftSlot(index)}
+                          className="p-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-500/30 cursor-pointer transition"
+                          title="Padam slot ini"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="p-4 font-black whitespace-nowrap">
+                        <span className={`px-2.5 py-1 rounded-lg ${slot.isKokum ? 'bg-amber-400 text-[#240509]' : slot.isRehat ? 'bg-amber-600/40 text-amber-200' : 'bg-[#1b0307] text-amber-300 border border-amber-500/30'}`}>
+                          {slot.slotNum}
+                        </span>
+                      </td>
+                      <td className="p-4 whitespace-nowrap font-medium text-amber-200/90">
+                        {slot.masa}
+                      </td>
+                      <td className="p-4">
+                        <span className={`font-bold ${slot.isKokum ? 'text-amber-300 text-sm' : slot.isRehat ? 'text-amber-400 uppercase tracking-widest' : 'text-white'}`}>
+                          {slot.subjek}
+                        </span>
+                      </td>
+                      <td className="p-4 font-medium text-amber-100/90">
+                        {slot.guru}
+                      </td>
+                      <td className="p-4">
+                        {slot.selari ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/10 text-amber-300 border border-amber-400/30 text-[11px] font-bold">
+                            <ArrowRight className="w-3 h-3 text-amber-400" />
+                            {slot.selari}
+                          </span>
+                        ) : (
+                          <span className="text-amber-400/40">—</span>
+                        )}
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

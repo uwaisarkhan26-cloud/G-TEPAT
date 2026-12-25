@@ -1,5 +1,5 @@
 import { User, ClassItem, SubjectItem, TimetableSlot, AttendanceRecord, SystemSettings, Student } from '../types';
-import { INITIAL_USERS, INITIAL_CLASSES, INITIAL_SUBJECTS, INITIAL_TIMETABLE, OFFICIAL_MASTER_SCHEDULE, getInitialAttendance, INITIAL_SETTINGS, INITIAL_STUDENTS, ADMIN_SECURITY_PASSCODE, ACCEPTED_SECURITY_PASSCODES, TIMETABLE_SCHEMA_VERSION } from '../data/initialData';
+import { INITIAL_USERS, INITIAL_CLASSES, INITIAL_SUBJECTS, INITIAL_TIMETABLE, OFFICIAL_MASTER_SCHEDULE, getInitialAttendance, INITIAL_SETTINGS, INITIAL_STUDENTS, ADMIN_SECURITY_PASSCODE, ACCEPTED_SECURITY_PASSCODES, TIMETABLE_SCHEMA_VERSION, STUDENTS_SCHEMA_VERSION } from '../data/initialData';
 import { getLocalDateString, getLocalTimeString } from '../utils/attendanceTiming';
 import { auth } from '../firebase';
 import {
@@ -7,10 +7,86 @@ import {
   deleteAttendanceByDateFromFirestore,
   deleteAttendanceFromFirestore,
   saveSchoolMasterDataToFirestore,
+  saveSchoolMasterObjectToFirestore,
   updateAttendanceCatatanFirestore,
   writeAttendanceToFirestore,
   saveSchoolSettingsToFirestore
 } from './firebaseService';
+import {
+  SignaturesConfigMap,
+  getSignaturesConfig,
+  saveSignaturesConfig
+} from '../utils/signatureStorage';
+
+export interface ReliefPersistedState {
+  absentTeachers: Record<string, boolean>;
+  slotReasons: Record<string, string>;
+  customReasons: Record<string, string>;
+}
+
+export interface SukanSlotItem {
+  slotNum: string;
+  masa: string;
+  subjek: string;
+  guru: string;
+  selari?: string;
+  isKokum?: boolean;
+  isRehat?: boolean;
+}
+
+export interface SukanClassSchedule {
+  kelas: string;
+  darjah: number;
+  guruKelas: string;
+  slots: SukanSlotItem[];
+}
+
+export interface SchoolAssetsPayload {
+  customLogo: string | null;
+  coordinatorPhoto: string | null;
+  signatures: SignaturesConfigMap;
+}
+
+const compressDataUrlForCloud = (
+  dataUrl: string | null,
+  maxDim: number,
+  mime: 'image/png' | 'image/jpeg' = 'image/jpeg',
+  quality = 0.76
+): Promise<string | null> => {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return Promise.resolve(dataUrl);
+  // Skip re-encoding if already small
+  if (dataUrl.length <= 65000) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || 300;
+        const h = img.naturalHeight || 300;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const outW = Math.max(1, Math.round(w * scale));
+        const outH = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        if (mime === 'image/jpeg') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, outW, outH);
+        }
+        ctx.drawImage(img, 0, 0, outW, outH);
+        resolve(canvas.toDataURL(mime, quality));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+};
 
 export const stripTeacherTitle = (name: string): string => {
   if (!name) return '';
@@ -32,6 +108,8 @@ const KEYS = {
   CUSTOM_LOGO: 'gtepat_custom_school_logo_v10',
   COORDINATOR_PHOTO: 'gtepat_coordinator_photo_v10',
   STUDENTS: 'gtepat_students_v10',
+  RELIEF_STATE: 'gtepat_relief_state_v1',
+  SUKAN_SCHEDULE: 'gtepat_sukan_schedule_v1',
   PASSCODE: 'gtepat_admin_passcode_v10',
   OFFLINE_QUEUE: 'gtepat_offline_sync_queue_v10'
 };
@@ -111,47 +189,12 @@ export const StorageService = {
     if (!localStorage.getItem(KEYS.SETTINGS)) {
       localStorage.setItem(KEYS.SETTINGS, JSON.stringify(INITIAL_SETTINGS));
     }
-    if (!localStorage.getItem(KEYS.STUDENTS)) {
+    const STUDENTS_MIGRATION_KEY = `gtepat_students_migrated_${STUDENTS_SCHEMA_VERSION}`;
+    if (!localStorage.getItem(STUDENTS_MIGRATION_KEY) || !localStorage.getItem(KEYS.STUDENTS)) {
       localStorage.setItem(KEYS.STUDENTS, JSON.stringify(INITIAL_STUDENTS));
-    } else {
-      // Ensure MOHAMAD AIMAN BIN ERWAN (Tahun 5) & MOHAMAD RIMAN BIN ERWAN (Tahun 4) are always in storage
-      try {
-        const existing: Student[] = JSON.parse(localStorage.getItem(KEYS.STUDENTS) || '[]');
-        let updated = false;
-        const hasAiman = existing.some(s => s.nama.toUpperCase().includes('AIMAN') && s.nama.toUpperCase().includes('ERWAN'));
-        const hasRiman = existing.some(s => s.nama.toUpperCase().includes('RIMAN') && s.nama.toUpperCase().includes('ERWAN'));
-
-        if (!hasAiman) {
-          existing.push({
-            id: 'std_th5_01',
-            nama: 'MOHAMAD AIMAN BIN ERWAN',
-            kelas: '5 KUNING',
-            darjah: 5,
-            no_sb: '150412-12-6123',
-            jantina: 'LELAKI',
-            status: 'aktif',
-            catatan: 'Murid Rasmi Tahun 5 Sesi 2026'
-          });
-          updated = true;
-        }
-        if (!hasRiman) {
-          existing.push({
-            id: 'std_th4_01',
-            nama: 'MOHAMAD RIMAN BIN ERWAN',
-            kelas: '4 HIJAU',
-            darjah: 4,
-            no_sb: '160825-12-7019',
-            jantina: 'LELAKI',
-            status: 'aktif',
-            catatan: 'Murid Rasmi Tahun 4 Sesi 2026'
-          });
-          updated = true;
-        }
-        if (updated) {
-          localStorage.setItem(KEYS.STUDENTS, JSON.stringify(existing));
-        }
-      } catch {
-        localStorage.setItem(KEYS.STUDENTS, JSON.stringify(INITIAL_STUDENTS));
+      localStorage.setItem(STUDENTS_MIGRATION_KEY, 'true');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gtepat-students-updated'));
       }
     }
     if (!localStorage.getItem(KEYS.PASSCODE)) {
@@ -823,11 +866,84 @@ export const StorageService = {
     }
   },
 
-  applyFirestoreMasterData(docType: 'classes' | 'subjects' | 'timetable', items: unknown[]) {
+  applyFirestoreMasterData(docType: 'classes' | 'subjects' | 'timetable' | 'students', items: unknown[]) {
     if (!Array.isArray(items) || items.length === 0) return;
     if (docType === 'classes') localStorage.setItem(KEYS.CLASSES, JSON.stringify(items));
     if (docType === 'subjects') localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(items));
     if (docType === 'timetable') localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(items));
+    if (docType === 'students') {
+      localStorage.setItem(KEYS.STUDENTS, JSON.stringify(items));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gtepat-students-updated'));
+      }
+    }
+  },
+
+  applyFirestoreObjectData(
+    docType: 'reliefState' | 'sukanSchedule' | 'schoolAssets',
+    data: Record<string, unknown>
+  ) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+    if (docType === 'reliefState') {
+      const nextState: ReliefPersistedState = {
+        absentTeachers:
+          data.absentTeachers && typeof data.absentTeachers === 'object' && !Array.isArray(data.absentTeachers)
+            ? (data.absentTeachers as Record<string, boolean>)
+            : {},
+        slotReasons:
+          data.slotReasons && typeof data.slotReasons === 'object' && !Array.isArray(data.slotReasons)
+            ? (data.slotReasons as Record<string, string>)
+            : {},
+        customReasons:
+          data.customReasons && typeof data.customReasons === 'object' && !Array.isArray(data.customReasons)
+            ? (data.customReasons as Record<string, string>)
+            : {}
+      };
+      try {
+        localStorage.setItem(KEYS.RELIEF_STATE, JSON.stringify(nextState));
+      } catch {}
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gtepat-relief-updated'));
+      }
+      return;
+    }
+
+    if (docType === 'sukanSchedule') {
+      try {
+        localStorage.setItem(KEYS.SUKAN_SCHEDULE, JSON.stringify(data));
+      } catch {}
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gtepat-sukan-updated'));
+      }
+      return;
+    }
+
+    if (docType === 'schoolAssets') {
+      const assets = data as unknown as SchoolAssetsPayload;
+      if ('customLogo' in assets) {
+        if (typeof assets.customLogo === 'string' && assets.customLogo) {
+          localStorage.setItem(KEYS.CUSTOM_LOGO, assets.customLogo);
+        } else if (assets.customLogo === null) {
+          localStorage.removeItem(KEYS.CUSTOM_LOGO);
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('school-logo-updated'));
+        }
+      }
+      if ('coordinatorPhoto' in assets) {
+        if (typeof assets.coordinatorPhoto === 'string' && assets.coordinatorPhoto) {
+          localStorage.setItem(KEYS.COORDINATOR_PHOTO, assets.coordinatorPhoto);
+        } else if (assets.coordinatorPhoto === null) {
+          localStorage.removeItem(KEYS.COORDINATOR_PHOTO);
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('gtepat-coordinator-photo-updated'));
+        }
+      }
+      if (assets.signatures && typeof assets.signatures === 'object') {
+        saveSignaturesConfig(assets.signatures, true);
+      }
+    }
   },
 
   mergeFirestoreAttendanceRecords(records: AttendanceRecord[]) {
@@ -1043,6 +1159,7 @@ export const StorageService = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customLogo: dataUrl })
       }).catch(() => {});
+      this.syncSchoolAssetsToFirestore().catch(() => {});
     }
   },
 
@@ -1055,6 +1172,7 @@ export const StorageService = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customLogo: null })
       }).catch(() => {});
+      this.syncSchoolAssetsToFirestore().catch(() => {});
     }
   },
 
@@ -1070,6 +1188,7 @@ export const StorageService = {
     localStorage.setItem(KEYS.COORDINATOR_PHOTO, dataUrl);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('gtepat-coordinator-photo-updated'));
+      this.syncSchoolAssetsToFirestore().catch(() => {});
     }
   },
 
@@ -1077,6 +1196,102 @@ export const StorageService = {
     localStorage.removeItem(KEYS.COORDINATOR_PHOTO);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('gtepat-coordinator-photo-updated'));
+      this.syncSchoolAssetsToFirestore().catch(() => {});
+    }
+  },
+
+  async syncSchoolAssetsToFirestore(): Promise<boolean> {
+    if (!auth.currentUser?.emailVerified) return false;
+    try {
+      const rawLogo = this.getCustomLogo();
+      const rawCoord = this.getCoordinatorPhoto();
+      const sigCfg = getSignaturesConfig();
+
+      const [logoCompressed, coordCompressed, sigPenyelaras, sigPk, sigGb] = await Promise.all([
+        compressDataUrlForCloud(rawLogo, 320, 'image/png', 0.85),
+        compressDataUrlForCloud(rawCoord, 280, 'image/jpeg', 0.78),
+        compressDataUrlForCloud(sigCfg.penyelaras.customDataUrl || null, 460, 'image/png', 0.85),
+        compressDataUrlForCloud(sigCfg.pk_kurikulum.customDataUrl || null, 460, 'image/png', 0.85),
+        compressDataUrlForCloud(sigCfg.guru_besar.customDataUrl || null, 460, 'image/png', 0.85)
+      ]);
+
+      const payload: SchoolAssetsPayload = {
+        customLogo: logoCompressed,
+        coordinatorPhoto: coordCompressed,
+        signatures: {
+          penyelaras: { mode: sigCfg.penyelaras.mode, customDataUrl: sigPenyelaras },
+          pk_kurikulum: { mode: sigCfg.pk_kurikulum.mode, customDataUrl: sigPk },
+          guru_besar: { mode: sigCfg.guru_besar.mode, customDataUrl: sigGb }
+        }
+      };
+
+      return await saveSchoolMasterObjectToFirestore(
+        'schoolAssets',
+        TIMETABLE_SCHEMA_VERSION,
+        payload as unknown as Record<string, unknown>,
+        auth.currentUser
+      );
+    } catch {
+      return false;
+    }
+  },
+
+  getReliefState(): ReliefPersistedState {
+    try {
+      const raw = localStorage.getItem(KEYS.RELIEF_STATE);
+      if (!raw) return { absentTeachers: {}, slotReasons: {}, customReasons: {} };
+      const parsed = JSON.parse(raw);
+      return {
+        absentTeachers:
+          parsed?.absentTeachers && typeof parsed.absentTeachers === 'object' ? parsed.absentTeachers : {},
+        slotReasons: parsed?.slotReasons && typeof parsed.slotReasons === 'object' ? parsed.slotReasons : {},
+        customReasons: parsed?.customReasons && typeof parsed.customReasons === 'object' ? parsed.customReasons : {}
+      };
+    } catch {
+      return { absentTeachers: {}, slotReasons: {}, customReasons: {} };
+    }
+  },
+
+  saveReliefState(state: ReliefPersistedState, syncCloud = true) {
+    try {
+      localStorage.setItem(KEYS.RELIEF_STATE, JSON.stringify(state));
+    } catch {}
+    if (syncCloud && auth.currentUser?.emailVerified) {
+      saveSchoolMasterObjectToFirestore(
+        'reliefState',
+        TIMETABLE_SCHEMA_VERSION,
+        state as unknown as Record<string, unknown>,
+        auth.currentUser
+      ).catch(() => {});
+    }
+  },
+
+  getSukanScheduleOverrides(): Record<string, SukanClassSchedule> | null {
+    try {
+      const raw = localStorage.getItem(KEYS.SUKAN_SCHEDULE);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      return parsed as Record<string, SukanClassSchedule>;
+    } catch {
+      return null;
+    }
+  },
+
+  saveSukanScheduleOverrides(data: Record<string, SukanClassSchedule>, syncCloud = true) {
+    try {
+      localStorage.setItem(KEYS.SUKAN_SCHEDULE, JSON.stringify(data));
+    } catch {}
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-sukan-updated'));
+    }
+    if (syncCloud && auth.currentUser?.emailVerified) {
+      saveSchoolMasterObjectToFirestore(
+        'sukanSchedule',
+        TIMETABLE_SCHEMA_VERSION,
+        data as unknown as Record<string, unknown>,
+        auth.currentUser
+      ).catch(() => {});
     }
   },
 
@@ -1085,41 +1300,7 @@ export const StorageService = {
     this.init();
     try {
       const list: Student[] = JSON.parse(localStorage.getItem(KEYS.STUDENTS) || '[]');
-      // Guarantee both requested students are present
-      let needsSave = false;
-      const hasAiman = list.some(s => s.nama.toUpperCase().includes('AIMAN') && s.nama.toUpperCase().includes('ERWAN'));
-      const hasRiman = list.some(s => s.nama.toUpperCase().includes('RIMAN') && s.nama.toUpperCase().includes('ERWAN'));
-
-      if (!hasAiman) {
-        list.unshift({
-          id: 'std_th5_01',
-          nama: 'MOHAMAD AIMAN BIN ERWAN',
-          kelas: '5 KUNING',
-          darjah: 5,
-          no_sb: '150412-12-6123',
-          jantina: 'LELAKI',
-          status: 'aktif',
-          catatan: 'Murid Rasmi Tahun 5 Sesi 2026'
-        });
-        needsSave = true;
-      }
-      if (!hasRiman) {
-        list.unshift({
-          id: 'std_th4_01',
-          nama: 'MOHAMAD RIMAN BIN ERWAN',
-          kelas: '4 HIJAU',
-          darjah: 4,
-          no_sb: '160825-12-7019',
-          jantina: 'LELAKI',
-          status: 'aktif',
-          catatan: 'Murid Rasmi Tahun 4 Sesi 2026'
-        });
-        needsSave = true;
-      }
-      if (needsSave) {
-        localStorage.setItem(KEYS.STUDENTS, JSON.stringify(list));
-      }
-      return list;
+      return Array.isArray(list) && list.length > 0 ? list : INITIAL_STUDENTS;
     } catch {
       return INITIAL_STUDENTS;
     }
@@ -1128,6 +1309,12 @@ export const StorageService = {
   saveStudents(students: Student[]) {
     localMutationRevision++;
     localStorage.setItem(KEYS.STUDENTS, JSON.stringify(students));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-students-updated'));
+    }
+    if (auth.currentUser?.emailVerified) {
+      saveSchoolMasterDataToFirestore('students', STUDENTS_SCHEMA_VERSION, students, auth.currentUser).catch(() => {});
+    }
   },
 
   addStudent(studentData: Omit<Student, 'id'>): Student {

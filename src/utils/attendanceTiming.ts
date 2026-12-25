@@ -28,6 +28,7 @@ export interface ParsedSlotWindow {
   lateCutoffMinutes: number;
   windowDisplay: string;
   startTimeDisplay: string;
+  endTimeDisplay: string;
 }
 
 export type TimingZone = 'EARLY_ON_TIME' | 'ON_TIME' | 'LATE' | 'PRE_SESSION' | 'AFTER_HOURS';
@@ -82,7 +83,8 @@ export const getSlotWindows = (
       earlyStartMinutes,
       lateCutoffMinutes,
       windowDisplay: `${formatMinutesToHHMM(earlyStartMinutes)} – ${formatMinutesToHHMM(lateCutoffMinutes)}`,
-      startTimeDisplay: formatMinutesToHHMM(startMinutes)
+      startTimeDisplay: formatMinutesToHHMM(startMinutes),
+      endTimeDisplay: formatMinutesToHHMM(endMinutes)
     };
   });
 };
@@ -106,6 +108,8 @@ export const evaluateScanTiming = (
   const lastSlot = windows[windows.length - 1];
   if (!isSchoolDay || currentMinutes > lastSlot.endMinutes) {
     const defaultStartSlot = isWednesday ? s3Slot : slotOne;
+    const scanTimeLabel = formatMinutesToHHMM(currentMinutes);
+    const diffMinutes = currentMinutes - defaultStartSlot.startMinutes;
     return {
       isSchoolDay,
       isWednesday,
@@ -114,13 +118,13 @@ export const evaluateScanTiming = (
       isRecessTime: false,
       currentMinutes,
       activeSlot: defaultStartSlot,
-      status: 'TEPAT MASA',
+      status: 'LEWAT',
       zone: 'AFTER_HOURS',
-      minutesDiffFromStart: 0,
+      minutesDiffFromStart: diffMinutes,
       windowDisplay: defaultStartSlot.windowDisplay,
-      reasonNote: isWednesday
-        ? `Tepat Masa (Imbasan di luar waktu sesi Rabu • PdP W1 ${defaultStartSlot.id}: ${defaultStartSlot.windowDisplay})`
-        : `Tepat Masa (Imbasan di luar waktu sesi PdP • Zon rasmi ${defaultStartSlot.id}: ${defaultStartSlot.windowDisplay})`
+      reasonNote: !isSchoolDay
+        ? `Di luar hari persekolahan (Imbasan ${scanTimeLabel} • Hari sekolah: Isnin–Jumaat)`
+        : `Lewat — Di luar waktu sesi sekolah (Imbasan ${scanTimeLabel}, sesi berakhir ${lastSlot.endTimeDisplay})`
     };
   }
 
@@ -213,7 +217,9 @@ export const evaluateScanTiming = (
       windowDisplay: matchedSlot.windowDisplay,
       reasonNote: isEarly
         ? `Tepat Masa (${Math.abs(diff)} minit sebelum ${matchedSlot.startTimeDisplay} • Zon ${matchedSlot.windowDisplay})`
-        : `Tepat Masa (Zon ±${earlyWindowMinutes}/${lateToleranceMinutes} minit: ${matchedSlot.windowDisplay})`
+        : diff === 0
+          ? `Tepat Masa (Tepat jam ${matchedSlot.startTimeDisplay} • Zon ${matchedSlot.windowDisplay})`
+          : `Tepat Masa (+${diff} minit dari ${matchedSlot.startTimeDisplay} • Zon ${matchedSlot.windowDisplay})`
     };
   }
 

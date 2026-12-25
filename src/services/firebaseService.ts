@@ -44,7 +44,7 @@ export const BLUEPRINT_LIMITS = {
   KOD_SEKOLAH_MAX: 20,
   TAHUN_SESI_MAX: 20,
   SCHEMA_VERSION_MAX: 40,
-  MASTER_PAYLOAD_MAX: 120000
+  MASTER_PAYLOAD_MAX: 450000
 } as const;
 
 export const BOOTSTRAPPED_ADMIN_EMAILS = [
@@ -468,7 +468,14 @@ export async function saveSchoolSettingsToFirestore(
   }
 }
 
-export type SchoolMasterDocType = 'classes' | 'subjects' | 'timetable';
+export type SchoolMasterDocType =
+  | 'classes'
+  | 'subjects'
+  | 'timetable'
+  | 'students'
+  | 'reliefState'
+  | 'sukanSchedule'
+  | 'schoolAssets';
 
 export async function saveSchoolMasterDataToFirestore(
   docType: SchoolMasterDocType,
@@ -496,6 +503,33 @@ export async function saveSchoolMasterDataToFirestore(
   }
 }
 
+export async function saveSchoolMasterObjectToFirestore(
+  docType: SchoolMasterDocType,
+  schemaVersion: string,
+  payloadObj: Record<string, unknown>,
+  firebaseUser: FirebaseUser
+): Promise<boolean> {
+  if (!firebaseUser || !firebaseUser.emailVerified) return false;
+  const serialized = JSON.stringify(payloadObj);
+  if (serialized.length < 2 || serialized.length > BLUEPRINT_LIMITS.MASTER_PAYLOAD_MAX) {
+    console.warn(`Skipped Firestore master object write for ${docType}: payload size ${serialized.length}`);
+    return false;
+  }
+  const path = `schoolData/${docType}`;
+  try {
+    await setDoc(doc(db, 'schoolData', docType), {
+      docType,
+      schemaVersion: clampStr(schemaVersion, BLUEPRINT_LIMITS.SCHEMA_VERSION_MAX, '2027_v1'),
+      payloadJson: serialized,
+      updatedBy: sanitizeId(firebaseUser.uid, 'usr'),
+      updatedAt: serverTimestamp()
+    });
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function loadSchoolMasterDataFromFirestore<T>(
   docType: SchoolMasterDocType
 ): Promise<{ schemaVersion: string; items: T[] } | null> {
@@ -510,6 +544,26 @@ export async function loadSchoolMasterDataFromFirestore<T>(
     return {
       schemaVersion: String(d.schemaVersion || ''),
       items: parsed as T[]
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function loadSchoolMasterObjectFromFirestore<T extends Record<string, unknown>>(
+  docType: SchoolMasterDocType
+): Promise<{ schemaVersion: string; data: T } | null> {
+  const path = `schoolData/${docType}`;
+  try {
+    const snap = await getDoc(doc(db, 'schoolData', docType));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    if (typeof d.payloadJson !== 'string') return null;
+    const parsed = JSON.parse(d.payloadJson);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return {
+      schemaVersion: String(d.schemaVersion || ''),
+      data: parsed as T
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);

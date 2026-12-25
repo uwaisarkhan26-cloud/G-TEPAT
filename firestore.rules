@@ -116,11 +116,11 @@ service cloud.firestore {
     function isValidSchoolMasterData(data, docId) {
       return data.keys().hasAll(['docType', 'schemaVersion', 'payloadJson', 'updatedBy', 'updatedAt']) &&
         data.keys().hasOnly(['docType', 'schemaVersion', 'payloadJson', 'updatedBy', 'updatedAt']) &&
-        data.docType is string && data.docType.size() <= 20 &&
-        data.docType in ['classes', 'subjects', 'timetable'] &&
+        data.docType is string && data.docType.size() <= 30 &&
+        data.docType in ['classes', 'subjects', 'timetable', 'students', 'reliefState', 'sukanSchedule', 'schoolAssets'] &&
         data.docType == docId &&
         data.schemaVersion is string && data.schemaVersion.size() >= 1 && data.schemaVersion.size() <= 40 &&
-        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 120000 &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 450000 &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
@@ -229,18 +229,18 @@ service cloud.firestore {
     }
 
     match /schoolData/{docId} {
-      allow get: if isVerifiedUser() && isValidId(docId) && docId in ['classes', 'subjects', 'timetable'];
+      allow get: if isVerifiedUser() && isValidId(docId) && docId in ['classes', 'subjects', 'timetable', 'students', 'reliefState', 'sukanSchedule', 'schoolAssets'];
       allow list: if false;
       allow create: if isVerifiedUser() &&
         isValidId(docId) &&
-        docId in ['classes', 'subjects', 'timetable'] &&
+        docId in ['classes', 'subjects', 'timetable', 'students', 'reliefState', 'sukanSchedule', 'schoolAssets'] &&
         isValidSchoolMasterData(incoming(), docId) &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time &&
         isAdmin();
       allow update: if isVerifiedUser() &&
         isValidId(docId) &&
-        docId in ['classes', 'subjects', 'timetable'] &&
+        docId in ['classes', 'subjects', 'timetable', 'students', 'reliefState', 'sukanSchedule', 'schoolAssets'] &&
         isValidSchoolMasterData(incoming(), docId) &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time &&
