@@ -17,7 +17,7 @@ import {
 import { ClassItem, SessionData, AttendanceRecord } from '../types';
 import { Html5Qrcode, Html5QrcodeSupportedFormats, CameraDevice } from 'html5-qrcode';
 import { evaluateScanTiming, formatSlotBadgeLabel } from '../utils/attendanceTiming';
-import { SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from '../data/initialData';
+import { resolveClassFromQrPayload } from '../utils/qrClassMatcher';
 
 interface ScanQrViewProps {
   classes: ClassItem[];
@@ -116,49 +116,18 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
       setScannerActive(false);
     }
 
-    let cleanText = decodedText.trim().toUpperCase();
-
-    // Check if the QR payload is a URL (e.g., https://.../?scan=1JINGGA or ?code=SKK-2026-1JINGGA)
-    try {
-      if (decodedText.includes('?') || decodedText.startsWith('http')) {
-        const parsedUrl = new URL(decodedText, window.location.href);
-        const scanParam = parsedUrl.searchParams.get('scan') || 
-                          parsedUrl.searchParams.get('kelas') || 
-                          parsedUrl.searchParams.get('class') || 
-                          parsedUrl.searchParams.get('code') ||
-                          parsedUrl.searchParams.get('qr');
-        if (scanParam) {
-          cleanText = scanParam.trim().toUpperCase();
-        }
-      }
-    } catch {
-      // fallback to original text
+    const matchResult = resolveClassFromQrPayload(decodedText, classes);
+    if (!matchResult.matched || !matchResult.className) {
+      setIsProcessing(false);
+      setLastScannedResult(null);
+      setScanError(
+        `Kod QR "${matchResult.cleanedPayload || decodedText.trim()}" tidak dikenali sebagai kelas rasmi SK Kepawa. Sila pastikan anda mengimbas Poster Kod QR bilik darjah yang sah.`
+      );
+      return;
     }
 
-    // Check dedicated Wednesday Sukan & Permainan QR first
-    let resolvedClassName: string;
-    if (isSukanRabuTarget(cleanText)) {
-      resolvedClassName = SUKAN_RABU_QR_CONFIG.nama;
-    } else {
-      // Match class accurately
-      const matched = classes.find(c => {
-        const cUpper = c.nama.toUpperCase();
-        const cCode = (c.qr_code || `SKK-2027-${cUpper.replace(/\s+/g, '')}`).toUpperCase();
-        const cleanNoSpace = cleanText.replace(/[\s\-_]/g, '');
-        const cNoSpace = cUpper.replace(/[\s\-_]/g, '');
+    const resolvedClassName = matchResult.className;
 
-        return cleanText === cCode ||
-               cleanText === cUpper ||
-               cleanNoSpace === cNoSpace ||
-               cleanText.includes(cCode) ||
-               cleanText.includes(cUpper) ||
-               cleanNoSpace.includes(cNoSpace) ||
-               (c.darjah && cleanText.includes(`TAHUN${c.darjah}`) && cleanText.includes(cUpper.split(' ')[1] || ''));
-      });
-
-      resolvedClassName = matched ? matched.nama : (classes[0]?.nama || '1 JINGGA');
-    }
-    
     setTimeout(() => {
       try {
         onScanSuccess(resolvedClassName);

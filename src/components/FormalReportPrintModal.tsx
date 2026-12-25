@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { AttendanceRecord, SystemSettings } from '../types';
-import { SchoolLogo } from './SchoolLogo';
+import { SchoolLogo, getSchoolLogoPngDataUrl } from './SchoolLogo';
+import { QrCodeRenderer } from './QrCodeRenderer';
 import { Printer, Download, Filter, X, Building2, UserCheck, FileText, PenTool } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { StorageService } from '../services/storageService';
+import QRCode from 'qrcode';
 import { formatSlotBadgeLabel, getLocalDateString, sortAttendanceChronologically } from '../utils/attendanceTiming';
 import { buildReportRowsWithOfficialAssembly } from '../utils/officialActivities';
 import { escapeHtml, printHtmlDocument } from '../utils/printHelper';
@@ -35,6 +36,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'TEPAT MASA' | 'LEWAT'>('all');
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [isSigManagerOpen, setIsSigManagerOpen] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [sigConfig, setSigConfig] = useState<SignaturesConfigMap>(() => getSignaturesConfig());
 
   useEffect(() => {
@@ -101,11 +103,41 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
   const uniqueClasses = Array.from(new Set(records.map(r => r.kelas))).filter(Boolean);
 
-  const handlePrint = () => {
-    const customLogo = StorageService.getCustomLogo();
+  const schoolCode = settings.kod_sekolah === 'XBA0012' || !settings.kod_sekolah ? 'XBA6019' : settings.kod_sekolah;
+  const lateTolerance = settings.toleransi_lewat_minit || 5;
+  const pkNameDisplay = `PN. ${(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()}`;
+  const gbNameDisplay = `EN. ${(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()}`;
+  const reportQrData = 'SKK-GTEPAT-FORMAL-REPORT';
+
+  const detectImageFormat = (dataUrl: string): 'PNG' | 'JPEG' | 'WEBP' => {
+    if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) return 'JPEG';
+    if (dataUrl.startsWith('data:image/webp')) return 'WEBP';
+    return 'PNG';
+  };
+
+  const generateReportQrDataUrl = async (size = 240): Promise<string | null> => {
+    try {
+      return await QRCode.toDataURL(reportQrData, {
+        width: size,
+        margin: 1,
+        color: { dark: '#0f172a', light: '#ffffff' },
+        errorCorrectionLevel: 'M'
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const handlePrint = async () => {
+    const [logoDataUrl, qrDataUrl] = await Promise.all([
+      getSchoolLogoPngDataUrl('formal-report-school-logo'),
+      generateReportQrDataUrl(180)
+    ]);
     const sigPenyelarasSrc = resolveSignatureSrc('penyelaras', sigConfig, true);
     const sigPkSrc = resolveSignatureSrc('pk_kurikulum', sigConfig, true);
     const sigGbSrc = resolveSignatureSrc('guru_besar', sigConfig, true);
+    const printTimeStr = new Date().toLocaleTimeString('ms-MY');
+
     let realSeq = 0;
     const rowsHtml = reportRows.length === 0
       ? `<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b;font-style:italic;">Tiada rekod kehadiran ditemui bagi tapisan yang dipilih.</td></tr>`
@@ -113,35 +145,55 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
           .map((r) => {
             if (r.isOfficialActivity) {
               return `
-          <tr style="background:#eef2ff;color:#1e1b4b;">
-            <td style="text-align:center;font-weight:800;font-size:8.5px;">RASMI</td>
-            <td style="font-family:monospace;font-weight:700;">${escapeHtml(r.tarikh)}</td>
-            <td style="font-family:monospace;text-align:center;font-weight:700;">${escapeHtml(r.masa)}</td>
-            <td style="font-family:monospace;text-align:center;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
-            <td style="font-weight:700;">${escapeHtml(r.guru)}</td>
-            <td style="text-align:center;font-weight:800;">${escapeHtml(r.kelas)}</td>
-            <td style="font-weight:700;">${escapeHtml(r.subjek)}</td>
-            <td style="text-align:center;font-weight:800;font-size:8.5px;">${escapeHtml(r.status)}</td>
-            <td style="font-style:italic;">${escapeHtml(r.catatan)}</td>
+          <tr class="row-official">
+            <td style="text-align:center;font-weight:900;font-size:8px;color:#3730a3;">RASMI</td>
+            <td style="font-family:ui-monospace,monospace;font-weight:700;font-size:9px;">${escapeHtml(r.tarikh)}</td>
+            <td style="font-family:ui-monospace,monospace;text-align:center;font-weight:700;font-size:9px;">${escapeHtml(r.masa)}</td>
+            <td style="font-family:ui-monospace,monospace;text-align:center;font-size:8.5px;color:#3730a3;font-weight:700;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
+            <td style="font-weight:700;color:#1e1b4b;">${escapeHtml(r.guru)}</td>
+            <td style="text-align:center;font-weight:800;color:#312e81;">${escapeHtml(r.kelas)}</td>
+            <td style="font-weight:700;color:#312e81;">${escapeHtml(r.subjek)}</td>
+            <td style="text-align:center;"><span class="pill pill-official">${escapeHtml(r.status)}</span></td>
+            <td style="font-style:italic;font-size:8.5px;color:#312e81;">${escapeHtml(r.catatan)}</td>
           </tr>
         `;
             }
             realSeq += 1;
+            const statusClass = r.status === 'TEPAT MASA' ? 'pill-ontime' : 'pill-late';
             return `
-          <tr>
+          <tr class="${realSeq % 2 === 1 ? 'row-odd' : 'row-even'}">
             <td style="text-align:center;font-weight:700;">${realSeq}</td>
-            <td style="font-family:monospace;">${escapeHtml(r.tarikh)}</td>
-            <td style="font-family:monospace;text-align:center;font-weight:700;">${escapeHtml(r.masa)}</td>
-            <td style="font-family:monospace;text-align:center;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
-            <td style="font-weight:700;">${escapeHtml(r.guru)}</td>
-            <td style="text-align:center;font-weight:800;">${escapeHtml(r.kelas)}</td>
-            <td>${escapeHtml(r.subjek)}</td>
-            <td style="text-align:center;font-weight:800;">${escapeHtml(r.status)}</td>
-            <td>${escapeHtml(r.catatan || '-')}</td>
+            <td style="font-family:ui-monospace,monospace;font-size:9px;">${escapeHtml(r.tarikh)}</td>
+            <td style="font-family:ui-monospace,monospace;text-align:center;font-weight:700;font-size:9px;">${escapeHtml(r.masa)}</td>
+            <td style="font-family:ui-monospace,monospace;text-align:center;font-size:8.5px;color:#334155;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
+            <td style="font-weight:700;color:#0f172a;">${escapeHtml(r.guru)}</td>
+            <td style="text-align:center;font-weight:800;color:#1e293b;">${escapeHtml(r.kelas)}</td>
+            <td style="color:#334155;">${escapeHtml(r.subjek)}</td>
+            <td style="text-align:center;"><span class="pill ${statusClass}">${escapeHtml(r.status)}</span></td>
+            <td style="font-style:italic;font-size:8.5px;color:#475569;">${escapeHtml(r.catatan || '-')}</td>
           </tr>
         `;
           })
           .join('');
+
+    const subjectEntries = Object.entries(subjectSummary);
+    const subjectSummaryHtml =
+      subjectEntries.length > 0
+        ? `<div class="subj-grid">
+            ${subjectEntries
+              .map(([subjekName, stats]) => {
+                const subjekPercent = stats.total > 0 ? Math.round((stats.tepat / stats.total) * 100) : 100;
+                return `<div class="subj-card">
+                  <div>
+                    <div class="subj-name">${escapeHtml(subjekName)}</div>
+                    <div class="subj-meta">${stats.total} Sesi PdP (${stats.tepat} Tepat, ${stats.lewat} Lewat)</div>
+                  </div>
+                  <div class="subj-pct">${subjekPercent}%</div>
+                </div>`;
+              })
+              .join('')}
+          </div>`
+        : `<div class="subj-empty">Tiada rekod imbasan guru untuk analisis mengikut mata pelajaran bagi tapisan ini.</div>`;
 
     const html = `<!DOCTYPE html>
     <html lang="ms">
@@ -150,90 +202,178 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
       <title>Laporan Formal Kehadiran PdP SK KEPAWA</title>
       <style>
         @page { size: A4 portrait; margin: 12mm; }
-        * { box-sizing: border-box; }
-        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 11px; }
-        .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px double #0f172a; padding-bottom: 10px; margin-bottom: 12px; gap: 14px; }
-        .logo { width: 58px; height: 58px; object-fit: contain; }
-        .logo-badge { width: 54px; height: 54px; border-radius: 12px; background: #0f172a; color: #fbbf24; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16px; }
-        .center { text-align: center; flex: 1; }
-        .center h4 { margin: 0; font-size: 10px; text-transform: uppercase; color: #334155; }
-        .center h1 { margin: 3px 0; font-size: 18px; font-weight: 900; }
-        .center p { margin: 0; font-size: 10px; color: #475569; }
-        .meta { display: flex; justify-content: space-between; font-size: 10px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin-bottom: 12px; }
-        .title { text-align: center; margin: 10px 0 14px; }
-        .title h2 { margin: 0; font-size: 14px; font-weight: 900; text-decoration: underline; }
-        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
-        .kpi-card { border: 1.5px solid #334155; border-radius: 8px; padding: 8px; text-align: center; }
-        .kpi-label { font-size: 9px; font-weight: 700; text-transform: uppercase; color: #475569; }
-        .kpi-val { font-size: 16px; font-weight: 900; margin-top: 2px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-        th, td { border: 1px solid #334155; padding: 5px 6px; font-size: 10px; }
-        th { background: #0f172a; color: #fff; text-transform: uppercase; font-size: 9px; }
-        .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 32px; padding-top: 8px; font-size: 10.5px; }
-        .sig-title { font-weight: 500; color: #475569; margin-bottom: 4px; font-size: 10.5px; }
-        .sig-img-wrap { height: 74px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -4px; }
-        .sig-img { width: auto; max-width: 170px; object-fit: contain; object-position: left bottom; }
-        .sig-img-penyelaras { height: 70px; }
-        .sig-img-pk { height: 68px; margin-bottom: -2px; }
-        .sig-img-gb { height: 72px; }
-        .sig-line { width: 90%; max-width: 220px; border-top: 1.5px solid #0f172a; padding-top: 5px; font-weight: 800; text-transform: uppercase; color: #0f172a; }
-        .sig-role { color: #334155; font-weight: 500; margin-top: 1px; }
-        .sig-school { color: #64748b; margin-top: 1px; }
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a; margin: 0; font-size: 10px; line-height: 1.38; background: #fff; }
+        .letterhead { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 4px double #0f172a; padding-bottom: 12px; margin-bottom: 12px; }
+        .logo { width: 64px; height: 74px; object-fit: contain; flex-shrink: 0; }
+        .logo-badge { width: 58px; height: 58px; border-radius: 12px; background: #0f172a; color: #fbbf24; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16px; flex-shrink: 0; }
+        .lh-center { text-align: center; flex: 1; }
+        .lh-kpm { margin: 0; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: #334155; }
+        .lh-jpn { margin: 1px 0 0; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #1e293b; }
+        .lh-school { margin: 2px 0; font-size: 18px; font-weight: 900; letter-spacing: 0.02em; color: #020617; text-transform: uppercase; }
+        .lh-addr { margin: 1px 0 0; font-size: 8.8px; color: #475569; }
+        .lh-motto { margin: 4px 0 0; font-size: 8px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.12em; }
+        .qr-box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; text-align: center; flex-shrink: 0; background: #fff; }
+        .qr-box img { width: 52px; height: 52px; display: block; margin: 0 auto; }
+        .qr-box span { display: block; font-family: ui-monospace, monospace; font-size: 6.5px; font-weight: 800; color: #475569; margin-top: 2px; letter-spacing: 0.04em; }
+        .meta { display: flex; justify-content: space-between; align-items: flex-start; font-size: 9px; color: #334155; border-bottom: 1px solid #cbd5e1; padding-bottom: 7px; margin-bottom: 14px; }
+        .meta-row { display: flex; gap: 6px; margin-bottom: 2px; }
+        .meta-label { font-weight: 800; min-width: 78px; color: #0f172a; }
+        .meta-right { text-align: right; }
+        .title { text-align: center; margin: 12px 0 14px; }
+        .title h2 { margin: 0; font-size: 13.5px; font-weight: 900; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; letter-spacing: 0.02em; color: #0f172a; }
+        .title p { margin: 4px 0 0; font-size: 9px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; }
+        .sec-box { border: 1.8px solid #1e293b; border-radius: 10px; background: #f8fafc; padding: 11px 12px; margin-bottom: 14px; break-inside: avoid; }
+        .sec-title { margin: 0 0 8px; font-size: 9.5px; font-weight: 900; text-transform: uppercase; color: #0f172a; letter-spacing: 0.02em; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+        .kpi-card { background: #fff; border-radius: 8px; padding: 8px 6px; text-align: center; border: 1px solid #cbd5e1; }
+        .kpi-card.kpi-green { border-color: #6ee7b7; }
+        .kpi-card.kpi-amber { border-color: #fcd34d; }
+        .kpi-card.kpi-maroon { border-color: #9f1239; }
+        .kpi-label { font-size: 7.5px; font-weight: 800; text-transform: uppercase; color: #64748b; }
+        .kpi-green .kpi-label { color: #065f46; }
+        .kpi-amber .kpi-label { color: #92400e; }
+        .kpi-maroon .kpi-label { color: #881337; }
+        .kpi-val { font-size: 15px; font-weight: 900; margin-top: 2px; color: #0f172a; }
+        .kpi-green .kpi-val { color: #047857; }
+        .kpi-amber .kpi-val { color: #b45309; }
+        .kpi-maroon .kpi-val { color: #881337; }
+        .kpi-note { margin: 8px 0 0; font-size: 8.2px; color: #475569; font-style: italic; line-height: 1.4; }
+        .table-wrap { border: 1px solid #0f172a; border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; padding: 5px 6px; font-size: 8.8px; vertical-align: top; }
+        th:last-child, td:last-child { border-right: none; }
+        tbody tr:last-child td { border-bottom: none; }
+        th { background: #0f172a; color: #fff; text-transform: uppercase; font-size: 7.8px; font-weight: 800; border-right-color: #334155; border-bottom-color: #0f172a; letter-spacing: 0.02em; }
+        .row-odd { background: #fff; }
+        .row-even { background: #f8fafc; }
+        .row-official { background: #eef2ff; }
+        .pill { display: inline-block; padding: 2px 5px; border-radius: 4px; font-size: 7px; font-weight: 900; text-transform: uppercase; line-height: 1.15; }
+        .pill-ontime { background: #d1fae5; color: #064e3b; border: 1px solid #6ee7b7; }
+        .pill-late { background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; }
+        .pill-official { background: #e0e7ff; color: #312e81; border: 1px solid #a5b4fc; }
+        .subj-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+        .subj-card { border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; padding: 7px 9px; display: flex; align-items: center; justify-content: space-between; break-inside: avoid; }
+        .subj-name { font-weight: 800; font-size: 9px; color: #0f172a; }
+        .subj-meta { font-size: 7.6px; color: #64748b; margin-top: 1px; }
+        .subj-pct { font-size: 12px; font-weight: 900; color: #0f172a; }
+        .subj-empty { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 10px; font-size: 8.5px; color: #64748b; font-style: italic; margin-bottom: 14px; }
+        .verify-box { border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; padding: 10px 12px; margin-bottom: 22px; break-inside: avoid; }
+        .verify-box p { margin: 0; font-size: 8.8px; color: #334155; line-height: 1.45; }
+        .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 22px; break-inside: avoid; font-size: 9.2px; }
+        .sig-col { display: flex; flex-direction: column; align-items: flex-start; }
+        .sig-title { font-weight: 500; color: #475569; margin-bottom: 2px; }
+        .sig-img-wrap { width: 100%; max-width: 190px; height: 56px; display: flex; align-items: flex-end; justify-content: flex-start; padding-left: 8px; margin-bottom: -5px; position: relative; z-index: 2; }
+        .sig-wrap-pk { padding-left: 6px; margin-bottom: -6px; }
+        .sig-wrap-gb { padding-left: 21px; margin-bottom: -7px; }
+        .sig-img { width: auto; object-fit: contain; object-position: left bottom; }
+        .sig-img-penyelaras { height: 53px; max-width: 126px; }
+        .sig-img-pk { height: 51px; max-width: 132px; }
+        .sig-img-gb { height: 53px; max-width: 122px; }
+        .sig-line { width: 100%; max-width: 190px; border-top: 1.4px solid #0f172a; padding-top: 4px; font-weight: 800; text-transform: uppercase; font-size: 8.8px; color: #0f172a; }
+        .sig-role { color: #334155; font-weight: 600; font-size: 8.3px; margin-top: 1px; }
+        .sig-school { color: #64748b; font-size: 8px; margin-top: 1px; }
+        .footer { margin-top: 24px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 7.8px; color: #64748b; }
       </style>
     </head>
     <body>
-      <div class="header">
-        ${customLogo ? `<img src="${customLogo}" class="logo" />` : `<div class="logo-badge">SKK</div>`}
-        <div class="center">
-          <h4>KEMENTERIAN PENDIDIKAN MALAYSIA &bull; JPN SABAH &bull; PPD BEAUFORT</h4>
-          <h1>SEKOLAH KEBANGSAAN KEPAWA</h1>
-          <p>Kod Sekolah: ${escapeHtml(settings.kod_sekolah || 'XBA6019')} | Sistem Kehadiran Guru PdP G-TEPAT</p>
+      <div class="letterhead">
+        ${logoDataUrl ? `<img src="${logoDataUrl}" class="logo" alt="Logo SK Kepawa" />` : `<div class="logo-badge">SKK</div>`}
+        <div class="lh-center">
+          <div class="lh-kpm">KEMENTERIAN PENDIDIKAN MALAYSIA</div>
+          <div class="lh-jpn">JABATAN PENDIDIKAN NEGERI SABAH | PPD BEAUFORT</div>
+          <div class="lh-school">SEKOLAH KEBANGSAAN KEPAWA</div>
+          <div class="lh-addr">Peti Surat 367, 89808 Beaufort, Sabah | Kod Sekolah: <strong>${escapeHtml(schoolCode)}</strong> | Emel: xba6019@moe.edu.my</div>
+          <div class="lh-motto">“USAHA JAYA” &bull; SISTEM G-TEPAT (GURU TEPAT, PDP HEBAT)</div>
+        </div>
+        ${qrDataUrl ? `<div class="qr-box"><img src="${qrDataUrl}" alt="Kod Rasmi" /><span>DOKUMEN RASMI</span></div>` : ''}
+      </div>
+
+      <div class="meta">
+        <div>
+          <div class="meta-row"><span class="meta-label">No. Rujukan:</span><span style="font-family:ui-monospace,monospace;">SKK/600-4/1/1/(2027/GTEPAT)</span></div>
+          <div class="meta-row"><span class="meta-label">Kategori:</span><span>Laporan Pengurusan &amp; Pemantauan Kehadiran PdP Guru</span></div>
+        </div>
+        <div class="meta-right">
+          <div><strong>Tarikh Cetakan:</strong> ${escapeHtml(formattedDate)}</div>
+          <div><strong>Sesi Persekolahan:</strong> <strong>Tahun 2027</strong></div>
         </div>
       </div>
-      <div class="meta">
-        <div><strong>No. Rujukan:</strong> SKK/600-4/1/1/(2027/GTEPAT)</div>
-        <div><strong>Tarikh Cetakan:</strong> ${escapeHtml(formattedDate)} | <strong>Sesi:</strong> Tahun 2027</div>
-      </div>
+
       <div class="title">
         <h2>LAPORAN FORMAL PEMANTAUAN KEHADIRAN GURU KE KELAS (PdP)</h2>
+        <p>SISTEM KEHADIRAN DIGITAL G-TEPAT SK KEPAWA</p>
       </div>
-      <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">Jumlah Sesi</div><div class="kpi-val">${total}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Tepat Masa</div><div class="kpi-val">${tepat}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Lewat / Bertugas</div><div class="kpi-val">${lewat}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Kadar Ketepatan</div><div class="kpi-val">${peratus}%</div></div>
+
+      <div class="sec-box">
+        <div class="sec-title">1.0 RINGKASAN EKSEKUTIF &amp; PETUNJUK PRESTASI UTAMA (KPI)</div>
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-label">Jumlah Sesi PdP</div><div class="kpi-val">${total} Sesi</div></div>
+          <div class="kpi-card kpi-green"><div class="kpi-label">Tepat Masa (±${lateTolerance} Min)</div><div class="kpi-val">${tepat} Sesi</div></div>
+          <div class="kpi-card kpi-amber"><div class="kpi-label">Lewat / Bertugas</div><div class="kpi-val">${lewat} Sesi</div></div>
+          <div class="kpi-card kpi-maroon"><div class="kpi-label">Kadar Ketepatan</div><div class="kpi-val">${peratus}%</div></div>
+        </div>
+        <p class="kpi-note">
+          * Nota: Jarak masa imbasan <strong>Tepat Masa</strong> ialah <strong>5 minit sebelum</strong> hingga <strong>${lateTolerance} minit selepas</strong> waktu mula slot (contoh sesi 7.00 pagi: <strong>06:55 – 07:05 PG</strong>). Sasaran ketepatan sekolah ialah sekurang-kurangnya <strong>95.0%</strong>.${officialAssemblyCount > 0 ? ` Baris <strong>Perhimpunan Rasmi (Isnin 07:00–07:30)</strong> dipaparkan automatik sebagai <strong>Aktiviti Rasmi Sekolah</strong> (${officialAssemblyCount} sesi) dan dikecualikan daripada kiraan KPI guru.` : ''}
+        </p>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Bil</th><th>Tarikh</th><th>Masa</th><th>Slot</th><th>Nama Guru</th><th>Kelas</th><th>Mata Pelajaran</th><th>Status</th><th>Catatan</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-      ${officialAssemblyCount > 0 ? `<p style="font-size:9px;color:#334155;font-style:italic;margin-top:6px;">* Baris <strong>Perhimpunan Rasmi (Isnin 07:00–07:30)</strong> dimasukkan secara automatik sebagai <strong>Aktiviti Rasmi Sekolah</strong> (${officialAssemblyCount} sesi) dan dikecualikan daripada kiraan KPI Tepat Masa/Lewat guru.</p>` : ''}
+
+      <div class="sec-title">2.0 JADUAL LOG PERINCIAN KEHADIRAN GURU MENGIKUT IMBASAN QR KELAS</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:6%;text-align:center;">Bil</th>
+              <th style="width:10%;">Tarikh</th>
+              <th style="width:9%;text-align:center;">Masa</th>
+              <th style="width:11%;text-align:center;">Slot</th>
+              <th style="width:16%;">Nama Guru</th>
+              <th style="width:9%;text-align:center;">Kelas</th>
+              <th style="width:12%;">Mata Pelajaran</th>
+              <th style="width:11%;text-align:center;">Status</th>
+              <th>Catatan / Justifikasi</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+
+      <div class="sec-title">3.0 ANALISIS MENGIKUT MATA PELAJARAN / PANITIA</div>
+      ${subjectSummaryHtml}
+
+      <div class="verify-box">
+        <div class="sec-title" style="margin-bottom:4px;">4.0 PERAKUAN &amp; ULASAN PENTADBIR</div>
+        <p>Laporan ini dijana secara automatik berasaskan log imbasan masa nyata Kod QR Bilik Darjah dalam aplikasi <strong>G-TEPAT SK KEPAWA</strong>. Rekod ini sah dan diperakukan bagi tujuan pemantauan keberadaan guru serta pelaporan pengurusan kurikulum sekolah 2027.</p>
+      </div>
+
       <div class="signs">
-        <div>
+        <div class="sig-col">
           <div class="sig-title">Disediakan oleh:</div>
           <div class="sig-img-wrap">${sigPenyelarasSrc ? `<img src="${sigPenyelarasSrc}" class="sig-img sig-img-penyelaras" alt="Tandatangan Penyelaras" />` : ''}</div>
           <div class="sig-line">(PN. NORADILAH BINTI RIBUT)</div>
           <div class="sig-role">Penyelaras G-TEPAT</div>
           <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
         </div>
-        <div>
+        <div class="sig-col">
           <div class="sig-title">Disemak oleh:</div>
-          <div class="sig-img-wrap">${sigPkSrc ? `<img src="${sigPkSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
-          <div class="sig-line">(PN. ${escapeHtml((settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase())})</div>
+          <div class="sig-img-wrap sig-wrap-pk">${sigPkSrc ? `<img src="${sigPkSrc}" class="sig-img sig-img-pk" alt="Tandatangan PK Kurikulum" />` : ''}</div>
+          <div class="sig-line">(${escapeHtml(pkNameDisplay)})</div>
           <div class="sig-role">PK Kurikulum</div>
           <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
         </div>
-        <div>
+        <div class="sig-col">
           <div class="sig-title">Disahkan oleh:</div>
-          <div class="sig-img-wrap">${sigGbSrc ? `<img src="${sigGbSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
-          <div class="sig-line">(EN. ${escapeHtml((settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase())})</div>
+          <div class="sig-img-wrap sig-wrap-gb">${sigGbSrc ? `<img src="${sigGbSrc}" class="sig-img sig-img-gb" alt="Tandatangan Guru Besar" />` : ''}</div>
+          <div class="sig-line">(${escapeHtml(gbNameDisplay)})</div>
           <div class="sig-role">Guru Besar</div>
           <div class="sig-school">Sekolah Kebangsaan Kepawa</div>
         </div>
+      </div>
+
+      <div class="footer">
+        <span>Sistem Pengurusan Kehadiran Guru PdP G-TEPAT &copy; 2027 SK KEPAWA</span>
+        <span style="font-family:ui-monospace,monospace;">Mukasurat 1 / 1</span>
+        <span>Dicetak Pada: ${escapeHtml(printTimeStr)}</span>
       </div>
     </body>
     </html>`;
@@ -259,116 +399,500 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
   };
 
   const handleDownloadPdf = async () => {
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    doc.setFontSize(13);
-    doc.setFont('helvetica', 'bold');
-    doc.text('SEKOLAH KEBANGSAAN KEPAWA, BEAUFORT', 105, 16, { align: 'center' });
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    doc.text('LAPORAN FORMAL PEMANTAUAN KEHADIRAN GURU KE KELAS (PdP) - SESI 2027', 105, 22, { align: 'center' });
-    doc.setFontSize(9);
-    doc.text(`Tarikh Cetakan: ${formattedDate}   |   Jumlah: ${total}   |   Tepat Masa: ${tepat}   |   Lewat: ${lewat}   |   Ketepatan: ${peratus}%`, 105, 29, { align: 'center' });
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = 210;
+      const pageH = 297;
+      const marginX = 12;
+      const contentW = pageW - marginX * 2; // 186mm
+      const printTimeStr = new Date().toLocaleTimeString('ms-MY');
 
-    let pdfSeq = 0;
-    autoTable(doc, {
-      startY: 35,
-      head: [['Bil', 'Tarikh', 'Masa', 'Slot', 'Nama Guru', 'Kelas', 'Subjek', 'Status', 'Catatan']],
-      body:
-        reportRows.length > 0
-          ? reportRows.map((r) => [
-              r.isOfficialActivity ? 'RASMI' : String(++pdfSeq),
-              r.tarikh,
-              r.masa,
-              formatSlotBadgeLabel(r.slotId),
-              r.guru,
-              r.kelas,
-              r.subjek,
-              r.status,
-              r.catatan || '-'
-            ])
-          : [['-', '-', '-', '-', 'Tiada rekod kehadiran', '-', '-', '-', '-']],
-      styles: { fontSize: 7.2, cellPadding: 2 },
-      headStyles: { fillColor: [15, 23, 42] },
-      didParseCell: (data) => {
-        if (data.section === 'body' && reportRows[data.row.index]?.isOfficialActivity) {
-          data.cell.styles.fillColor = [238, 242, 255];
-          data.cell.styles.textColor = [30, 27, 75];
-          data.cell.styles.fontStyle = 'bold';
+      const [logoDataUrl, qrDataUrl, sigPenyelaras, sigPk, sigGb] = await Promise.all([
+        getSchoolLogoPngDataUrl('formal-report-school-logo'),
+        generateReportQrDataUrl(220),
+        loadImageAsDataUrl(resolveSignatureSrc('penyelaras', sigConfig, false)),
+        loadImageAsDataUrl(resolveSignatureSrc('pk_kurikulum', sigConfig, false)),
+        loadImageAsDataUrl(resolveSignatureSrc('guru_besar', sigConfig, false))
+      ]);
+
+      // ===== LETTERHEAD (KEPALA SURAT RASMI) =====
+      if (logoDataUrl) {
+        try {
+          doc.addImage(logoDataUrl, detectImageFormat(logoDataUrl), marginX, 11, 20, 23.2);
+        } catch {
+          // skip logo if image invalid
         }
       }
-    });
 
-    const finalY = (doc as any).lastAutoTable?.finalY || 120;
-    const sigBaseY = finalY > 225 ? (doc.addPage(), 40) : finalY + 34;
-
-    const [sigPenyelaras, sigPk, sigGb] = await Promise.all([
-      loadImageAsDataUrl(resolveSignatureSrc('penyelaras', sigConfig, false)),
-      loadImageAsDataUrl(resolveSignatureSrc('pk_kurikulum', sigConfig, false)),
-      loadImageAsDataUrl(resolveSignatureSrc('guru_besar', sigConfig, false))
-    ]);
-
-    const cols = [
-      {
-        x: 14,
-        label: 'Disediakan oleh:',
-        img: sigPenyelaras,
-        w: 39,
-        h: 20.9,
-        offsetX: 2.5,
-        overlapY: 1.0,
-        name: '(PN. NORADILAH BINTI RIBUT)',
-        role: 'Penyelaras G-TEPAT'
-      },
-      {
-        x: 78,
-        label: 'Disemak oleh:',
-        img: sigPk,
-        w: 42,
-        h: 19.2,
-        offsetX: 1.5,
-        overlapY: 1.2,
-        name: `(PN. ${(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})`,
-        role: 'PK Kurikulum'
-      },
-      {
-        x: 142,
-        label: 'Disahkan oleh:',
-        img: sigGb,
-        w: 31,
-        h: 20.8,
-        offsetX: 2.5,
-        overlapY: 1.0,
-        name: `(EN. ${(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})`,
-        role: 'Guru Besar'
+      if (qrDataUrl) {
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.3);
+        doc.roundedRect(pageW - marginX - 19, 11, 19, 23, 1.2, 1.2, 'S');
+        try {
+          doc.addImage(qrDataUrl, 'PNG', pageW - marginX - 17.5, 12.2, 16, 16);
+        } catch {}
+        doc.setFont('courier', 'bold');
+        doc.setFontSize(4.7);
+        doc.setTextColor(71, 85, 105);
+        doc.text('DOKUMEN RASMI', pageW - marginX - 9.5, 31.6, { align: 'center' });
       }
-    ];
 
-    cols.forEach((col) => {
-      doc.setFontSize(8.5);
+      // Center Letterhead Text
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.4);
+      doc.setTextColor(51, 65, 85);
+      doc.text('KEMENTERIAN PENDIDIKAN MALAYSIA', pageW / 2, 15.2, { align: 'center' });
+      doc.setFontSize(7.4);
+      doc.setTextColor(30, 41, 59);
+      doc.text('JABATAN PENDIDIKAN NEGERI SABAH  |  PPD BEAUFORT', pageW / 2, 19.3, { align: 'center' });
+      doc.setFontSize(14.5);
+      doc.setTextColor(2, 6, 23);
+      doc.text('SEKOLAH KEBANGSAAN KEPAWA', pageW / 2, 25.4, { align: 'center' });
       doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.9);
       doc.setTextColor(71, 85, 105);
-      doc.text(col.label, col.x, sigBaseY - 25);
+      doc.text(`Peti Surat 367, 89808 Beaufort, Sabah  |  Kod Sekolah: ${schoolCode}  |  Emel: xba6019@moe.edu.my`, pageW / 2, 29.8, { align: 'center' });
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.4);
+      doc.setTextColor(100, 116, 139);
+      doc.text('"USAHA JAYA"   •   SISTEM G-TEPAT (GURU TEPAT, PDP HEBAT)', pageW / 2, 33.4, { align: 'center' });
+
+      // Double horizontal border
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.75);
+      doc.line(marginX, 37.2, pageW - marginX, 37.2);
+      doc.setLineWidth(0.28);
+      doc.line(marginX, 38.6, pageW - marginX, 38.6);
+
+      // ===== METADATA ROW =====
+      doc.setFontSize(7.4);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text('No. Rujukan:', marginX, 43.2);
+      doc.setFont('courier', 'normal');
+      doc.setTextColor(51, 65, 85);
+      doc.text('SKK/600-4/1/1/(2027/GTEPAT)', marginX + 19, 43.2);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text('Kategori:', marginX, 47.2);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(51, 65, 85);
+      doc.text('Laporan Pengurusan & Pemantauan Kehadiran PdP Guru', marginX + 19, 47.2);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Tarikh Cetakan: ${formattedDate}`, pageW - marginX, 43.2, { align: 'right' });
+      doc.text('Sesi Persekolahan: Tahun 2027', pageW - marginX, 47.2, { align: 'right' });
+
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.25);
+      doc.line(marginX, 49.8, pageW - marginX, 49.8);
+
+      // ===== DOCUMENT TITLE =====
+      const titleText = 'LAPORAN FORMAL PEMANTAUAN KEHADIRAN GURU KE KELAS (PdP)';
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.6);
+      doc.setTextColor(15, 23, 42);
+      doc.text(titleText, pageW / 2, 56.8, { align: 'center' });
+      const titleWidth = doc.getTextWidth(titleText);
       doc.setDrawColor(15, 23, 42);
       doc.setLineWidth(0.45);
-      doc.line(col.x, sigBaseY, col.x + 52, sigBaseY);
-      if (col.img) {
-        try {
-          doc.addImage(col.img, 'PNG', col.x + col.offsetX, sigBaseY - col.h + col.overlapY, col.w, col.h);
-        } catch {}
-      }
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.2);
-      doc.setTextColor(15, 23, 42);
-      doc.text(col.name, col.x, sigBaseY + 4.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(51, 65, 85);
-      doc.text(col.role, col.x, sigBaseY + 8.5);
-      doc.setTextColor(100, 116, 139);
-      doc.text('Sekolah Kebangsaan Kepawa', col.x, sigBaseY + 12.5);
-    });
+      doc.line((pageW - titleWidth) / 2, 58.1, (pageW + titleWidth) / 2, 58.1);
 
-    doc.save(`Laporan_Formal_GTEPAT_SK_KEPAWA_${todayStr}.pdf`);
+      doc.setFontSize(7.4);
+      doc.setTextColor(71, 85, 105);
+      doc.text('SISTEM KEHADIRAN DIGITAL G-TEPAT SK KEPAWA', pageW / 2, 62.2, { align: 'center' });
+
+      // ===== 1.0 RINGKASAN EKSEKUTIF & KPI =====
+      const noteText = `* Nota: Jarak masa imbasan Tepat Masa ialah 5 minit sebelum hingga ${lateTolerance} minit selepas waktu mula slot (contoh sesi 7.00 pagi: 06:55 - 07:05 PG). Sasaran ketepatan sekolah ialah sekurang-kurangnya 95.0%.${
+        officialAssemblyCount > 0
+          ? ` Baris Perhimpunan Rasmi (Isnin 07:00-07:30) dipaparkan automatik sebagai Aktiviti Rasmi Sekolah (${officialAssemblyCount} sesi) dan dikecualikan daripada kiraan KPI guru.`
+          : ''
+      }`;
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(6.5);
+      const wrappedNote = doc.splitTextToSize(noteText, contentW - 8);
+      const noteH = wrappedNote.length * 3.1;
+      const sec1Y = 66.5;
+      const sec1H = 26.5 + noteH;
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(30, 41, 59);
+      doc.setLineWidth(0.45);
+      doc.roundedRect(marginX, sec1Y, contentW, sec1H, 2.2, 2.2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(15, 23, 42);
+      doc.text('1.0  RINGKASAN EKSEKUTIF & PETUNJUK PRESTASI UTAMA (KPI)', marginX + 4, sec1Y + 5.8);
+
+      const kpiGap = 2.8;
+      const kpiW = (contentW - 8 - kpiGap * 3) / 4;
+      const kpiY = sec1Y + 8.4;
+      const kpiH = 14.2;
+
+      const kpiCards: Array<{
+        label: string;
+        value: string;
+        border: [number, number, number];
+        labelColor: [number, number, number];
+        valueColor: [number, number, number];
+      }> = [
+        {
+          label: 'JUMLAH SESI PdP',
+          value: `${total} Sesi`,
+          border: [203, 213, 225],
+          labelColor: [100, 116, 139],
+          valueColor: [15, 23, 42]
+        },
+        {
+          label: `TEPAT MASA (±${lateTolerance} MIN)`,
+          value: `${tepat} Sesi`,
+          border: [110, 231, 183],
+          labelColor: [6, 95, 70],
+          valueColor: [4, 120, 87]
+        },
+        {
+          label: 'LEWAT / BERTUGAS',
+          value: `${lewat} Sesi`,
+          border: [252, 211, 77],
+          labelColor: [146, 64, 14],
+          valueColor: [180, 83, 9]
+        },
+        {
+          label: 'KADAR KETEPATAN',
+          value: `${peratus}%`,
+          border: [159, 18, 57],
+          labelColor: [136, 19, 55],
+          valueColor: [136, 19, 55]
+        }
+      ];
+
+      kpiCards.forEach((card, i) => {
+        const cx = marginX + 4 + i * (kpiW + kpiGap);
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(card.border[0], card.border[1], card.border[2]);
+        doc.setLineWidth(0.35);
+        doc.roundedRect(cx, kpiY, kpiW, kpiH, 1.6, 1.6, 'FD');
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(5.7);
+        doc.setTextColor(card.labelColor[0], card.labelColor[1], card.labelColor[2]);
+        doc.text(card.label, cx + kpiW / 2, kpiY + 4.8, { align: 'center' });
+
+        doc.setFontSize(12.2);
+        doc.setTextColor(card.valueColor[0], card.valueColor[1], card.valueColor[2]);
+        doc.text(card.value, cx + kpiW / 2, kpiY + 11.2, { align: 'center' });
+      });
+
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(6.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(wrappedNote, marginX + 4, kpiY + kpiH + 4.2);
+
+      // ===== 2.0 JADUAL LOG PERINCIAN KEHADIRAN =====
+      const sec2TitleY = sec1Y + sec1H + 7;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(15, 23, 42);
+      doc.text('2.0  JADUAL LOG PERINCIAN KEHADIRAN GURU MENGIKUT IMBASAN QR KELAS', marginX, sec2TitleY);
+
+      let pdfSeq = 0;
+      autoTable(doc, {
+        startY: sec2TitleY + 2.5,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['BIL', 'TARIKH', 'MASA', 'SLOT', 'NAMA GURU', 'KELAS', 'MATA PELAJARAN', 'STATUS', 'CATATAN / JUSTIFIKASI']],
+        body:
+          reportRows.length > 0
+            ? reportRows.map((r) => [
+                r.isOfficialActivity ? 'RASMI' : String(++pdfSeq),
+                r.tarikh,
+                r.masa,
+                formatSlotBadgeLabel(r.slotId),
+                r.guru,
+                r.kelas,
+                r.subjek,
+                r.status,
+                r.catatan || '-'
+              ])
+            : [['-', '-', '-', '-', 'Tiada rekod kehadiran ditemui bagi tapisan yang dipilih.', '-', '-', '-', '-']],
+        theme: 'grid',
+        styles: {
+          fontSize: 6.4,
+          cellPadding: 2,
+          lineColor: [203, 213, 225],
+          lineWidth: 0.2,
+          textColor: [30, 41, 59],
+          valign: 'middle'
+        },
+        headStyles: {
+          fillColor: [15, 23, 42],
+          textColor: [255, 255, 255],
+          fontSize: 6.1,
+          fontStyle: 'bold',
+          halign: 'center',
+          lineColor: [51, 65, 85]
+        },
+        alternateRowStyles: {
+          fillColor: [248, 250, 252]
+        },
+        columnStyles: {
+          0: { cellWidth: 11, halign: 'center', fontStyle: 'bold' },
+          1: { cellWidth: 17, halign: 'center', font: 'courier' },
+          2: { cellWidth: 16.5, halign: 'center', font: 'courier', fontStyle: 'bold' },
+          3: { cellWidth: 20, halign: 'center', font: 'courier' },
+          4: { cellWidth: 29, fontStyle: 'bold' },
+          5: { cellWidth: 17.5, halign: 'center', fontStyle: 'bold' },
+          6: { cellWidth: 22 },
+          7: { cellWidth: 19, halign: 'center', fontStyle: 'bold', fontSize: 5.7 },
+          8: { cellWidth: 34, fontStyle: 'italic', fontSize: 5.9, textColor: [71, 85, 105] }
+        },
+        didParseCell: (data) => {
+          if (data.section === 'body') {
+            const rowItem = reportRows[data.row.index];
+            if (rowItem?.isOfficialActivity) {
+              data.cell.styles.fillColor = [238, 242, 255];
+              data.cell.styles.textColor = [30, 27, 75];
+              if (data.column.index === 0 || data.column.index === 4 || data.column.index === 5 || data.column.index === 6 || data.column.index === 7) {
+                data.cell.styles.fontStyle = 'bold';
+              }
+            } else if (data.column.index === 7 && rowItem) {
+              if (rowItem.status === 'TEPAT MASA') {
+                data.cell.styles.fillColor = [209, 250, 229];
+                data.cell.styles.textColor = [6, 78, 59];
+              } else {
+                data.cell.styles.fillColor = [254, 243, 199];
+                data.cell.styles.textColor = [120, 53, 15];
+              }
+            }
+          }
+        }
+      });
+
+      let cursorY = ((doc as any).lastAutoTable?.finalY || 120) + 8;
+
+      const ensureSpace = (neededH: number) => {
+        if (cursorY + neededH > pageH - 18) {
+          doc.addPage();
+          cursorY = 16;
+        }
+      };
+
+      // ===== 3.0 ANALISIS MENGIKUT MATA PELAJARAN / PANITIA =====
+      const subjectEntries = Object.entries(subjectSummary);
+      const subjCols = 3;
+      const subjRows = Math.max(1, Math.ceil(subjectEntries.length / subjCols));
+      const subjBlockH = 7 + (subjectEntries.length > 0 ? subjRows * 14.5 : 11);
+      ensureSpace(subjBlockH);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(15, 23, 42);
+      doc.text('3.0  ANALISIS MENGIKUT MATA PELAJARAN / PANITIA', marginX, cursorY);
+      cursorY += 3;
+
+      if (subjectEntries.length === 0) {
+        doc.setDrawColor(203, 213, 225);
+        doc.setFillColor(248, 250, 252);
+        doc.roundedRect(marginX, cursorY, contentW, 10, 1.5, 1.5, 'FD');
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(6.8);
+        doc.setTextColor(100, 116, 139);
+        doc.text('Tiada rekod imbasan guru untuk analisis mengikut mata pelajaran bagi tapisan ini.', marginX + 4, cursorY + 6.2);
+        cursorY += 15;
+      } else {
+        const sGap = 3;
+        const sCardW = (contentW - sGap * 2) / 3;
+        const sCardH = 12;
+        subjectEntries.forEach(([subjekName, stats], idx) => {
+          const col = idx % 3;
+          const row = Math.floor(idx / 3);
+          const cx = marginX + col * (sCardW + sGap);
+          const cy = cursorY + row * (sCardH + 2.5);
+          const pct = stats.total > 0 ? Math.round((stats.tepat / stats.total) * 100) : 100;
+
+          doc.setFillColor(255, 255, 255);
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.28);
+          doc.roundedRect(cx, cy, sCardW, sCardH, 1.4, 1.4, 'FD');
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(6.9);
+          doc.setTextColor(15, 23, 42);
+          doc.text(doc.splitTextToSize(subjekName, sCardW - 15)[0] || subjekName, cx + 3, cy + 5);
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(5.7);
+          doc.setTextColor(100, 116, 139);
+          doc.text(`${stats.total} Sesi PdP (${stats.tepat} Tepat, ${stats.lewat} Lewat)`, cx + 3, cy + 9.2);
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9.5);
+          doc.setTextColor(15, 23, 42);
+          doc.text(`${pct}%`, cx + sCardW - 3, cy + 7.5, { align: 'right' });
+        });
+        cursorY += subjRows * (sCardH + 2.5) + 4;
+      }
+
+      // ===== 4.0 PERAKUAN & ULASAN PENTADBIR =====
+      const verifyText =
+        'Laporan ini dijana secara automatik berasaskan log imbasan masa nyata Kod QR Bilik Darjah dalam aplikasi G-TEPAT SK KEPAWA. Rekod ini sah dan diperakukan bagi tujuan pemantauan keberadaan guru serta pelaporan pengurusan kurikulum sekolah 2027.';
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.9);
+      const wrappedVerify = doc.splitTextToSize(verifyText, contentW - 8);
+      const verifyBoxH = 10 + wrappedVerify.length * 3.3;
+      ensureSpace(verifyBoxH + 8);
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.32);
+      doc.roundedRect(marginX, cursorY, contentW, verifyBoxH, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.6);
+      doc.setTextColor(15, 23, 42);
+      doc.text('4.0  PERAKUAN & ULASAN PENTADBIR', marginX + 4, cursorY + 5.6);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.9);
+      doc.setTextColor(51, 65, 85);
+      doc.text(wrappedVerify, marginX + 4, cursorY + 10.2);
+
+      cursorY += verifyBoxH + 9;
+
+      // ===== TANDATANGAN RASMI (3 KOLUM SEIMBANG & KEMAS) =====
+      const fitImageInsideBox = (
+        dataUrl: string,
+        maxW: number,
+        maxH: number,
+        fallbackW: number,
+        fallbackH: number
+      ): Promise<{ w: number; h: number }> =>
+        new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            if (!img.naturalWidth || !img.naturalHeight) {
+              resolve({ w: fallbackW, h: fallbackH });
+              return;
+            }
+            const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+            resolve({
+              w: img.naturalWidth * scale,
+              h: img.naturalHeight * scale
+            });
+          };
+          img.onerror = () => resolve({ w: fallbackW, h: fallbackH });
+          img.src = dataUrl;
+        });
+
+      ensureSpace(42);
+      const sigLineW = 52;
+      const sigBaseY = cursorY + 21;
+
+      const cols = [
+        {
+          x: marginX,
+          label: 'Disediakan oleh:',
+          img: sigPenyelaras,
+          maxW: 30.5,
+          maxH: 16.4,
+          fallbackW: 30.5,
+          fallbackH: 16.4,
+          offsetX: 2.5,
+          overlapY: 1.4,
+          name: '(PN. NORADILAH BINTI RIBUT)',
+          role: 'Penyelaras G-TEPAT'
+        },
+        {
+          x: marginX + 67,
+          label: 'Disemak oleh:',
+          img: sigPk,
+          maxW: 33.0,
+          maxH: 15.1,
+          fallbackW: 33.0,
+          fallbackH: 15.1,
+          offsetX: 1.5,
+          overlapY: 1.6,
+          name: `(${pkNameDisplay})`,
+          role: 'PK Kurikulum'
+        },
+        {
+          x: marginX + 134,
+          label: 'Disahkan oleh:',
+          img: sigGb,
+          maxW: 24.5,
+          maxH: 16.4,
+          fallbackW: 24.5,
+          fallbackH: 16.4,
+          offsetX: 6.4,
+          overlapY: 2.1,
+          name: `(${gbNameDisplay})`,
+          role: 'Guru Besar'
+        }
+      ];
+
+      for (const col of cols) {
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(71, 85, 105);
+        doc.text(col.label, col.x, sigBaseY - 18);
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.4);
+        doc.line(col.x, sigBaseY, col.x + sigLineW, sigBaseY);
+        if (col.img) {
+          try {
+            const fitted = await fitImageInsideBox(col.img, col.maxW, col.maxH, col.fallbackW, col.fallbackH);
+            doc.addImage(
+              col.img,
+              detectImageFormat(col.img),
+              col.x + col.offsetX,
+              sigBaseY - fitted.h + col.overlapY,
+              fitted.w,
+              fitted.h
+            );
+          } catch {}
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(col.name, col.x, sigBaseY + 4.3);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.3);
+        doc.setTextColor(51, 65, 85);
+        doc.text(col.role, col.x, sigBaseY + 7.9);
+        doc.setTextColor(100, 116, 139);
+        doc.text('Sekolah Kebangsaan Kepawa', col.x, sigBaseY + 11.4);
+      }
+
+      // ===== FOOTER KORPORAT SETIAP HALAMAN =====
+      const totalPages = doc.getNumberOfPages();
+      for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.25);
+        doc.line(marginX, pageH - 12, pageW - marginX, pageH - 12);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.6);
+        doc.setTextColor(148, 163, 184);
+        doc.text('Sistem Pengurusan Kehadiran Guru PdP G-TEPAT © 2027 SK KEPAWA', marginX, pageH - 7.8);
+        doc.setFont('courier', 'normal');
+        doc.text(`Mukasurat ${p} / ${totalPages}`, pageW / 2, pageH - 7.8, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Dicetak Pada: ${printTimeStr}`, pageW - marginX, pageH - 7.8, { align: 'right' });
+      }
+
+      doc.save(`Laporan_Formal_GTEPAT_SK_KEPAWA_${todayStr}.pdf`);
+      onShowToast?.('PDF Laporan Formal berjaya dimuat turun!', 'success');
+    } catch (err) {
+      console.error('PDF export error:', err);
+      onShowToast?.('Gagal menjana fail PDF. Sila cuba lagi.', 'error');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -451,10 +975,11 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             <button
               type="button"
               onClick={handleDownloadPdf}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition flex items-center gap-1.5 shadow-lg cursor-pointer"
+              disabled={isExportingPdf}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-black transition flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Muat Turun PDF</span>
+              <span>{isExportingPdf ? 'Menjana PDF...' : 'Muat Turun PDF'}</span>
             </button>
             <button
               type="button"
@@ -535,6 +1060,9 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
           <div className="text-slate-500 font-medium">
             Menunjukkan <strong className="text-slate-900 font-bold">{filteredRecords.length}</strong> daripada {records.length} rekod
+            {officialAssemblyCount > 0 && (
+              <span className="text-indigo-700 font-bold"> (+ {officialAssemblyCount} aktiviti rasmi)</span>
+            )}
           </div>
         </div>
 
@@ -548,7 +1076,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             <div className="flex items-center justify-between gap-6">
               {/* School Logo */}
               <div className="w-24 h-28 flex-shrink-0">
-                <SchoolLogo className="w-full h-full" />
+                <SchoolLogo id="formal-report-school-logo" className="w-full h-full" />
               </div>
 
               {/* Letterhead Text Header */}
@@ -568,11 +1096,11 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
 
               {/* QR Badge / Code */}
               <div className="w-20 text-center flex-shrink-0 font-sans hidden sm:block">
-                <div className="border border-slate-300 rounded p-1 inline-block">
-                  <img
-                    src="https://api.qrserver.com/v1/create-qr-code/?size=70x70&data=SKK-GTEPAT-FORMAL-REPORT"
-                    alt="Kod Rasmi"
-                    className="w-16 h-16 mx-auto"
+                <div className="border border-slate-300 rounded p-1 inline-block bg-white">
+                  <QrCodeRenderer
+                    value={reportQrData}
+                    size={64}
+                    className="mx-auto rounded-none shadow-none"
                   />
                   <span className="text-[9px] font-mono block text-slate-500 font-bold mt-0.5">DOKUMEN RASMI</span>
                 </div>
@@ -767,22 +1295,22 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             </p>
           </div>
 
-          {/* Triple Official Signature Area (Clean Format Without Stamp) */}
-          <div className="mt-10 pt-4 font-sans text-xs">
+          {/* Triple Official Signature Area (Balanced & Clean Proportions) */}
+          <div className="mt-8 pt-4 font-sans text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-slate-900">
               {/* 1. Penyelaras (Disediakan oleh) */}
-              <div>
-                <p className="font-medium text-xs text-slate-600 mb-1">Disediakan oleh:</p>
-                <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+              <div className="flex flex-col items-start">
+                <p className="font-medium text-xs text-slate-600 mb-0.5">Disediakan oleh:</p>
+                <div className="w-full max-w-[215px] h-[62px] flex items-end justify-start pl-3 -mb-[6px] relative z-10">
                   {previewPenyelarasSig && (
                     <img
                       src={previewPenyelarasSig}
                       alt="Tandatangan Penyelaras"
-                      className="h-[76px] w-auto max-w-[180px] object-contain object-left-bottom"
+                      className="h-[58px] w-auto max-w-[138px] object-contain object-left-bottom"
                     />
                   )}
                 </div>
-                <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
+                <div className="w-full max-w-[215px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                   <p className="font-extrabold uppercase text-[11px] text-slate-900">(PN. NORADILAH BINTI RIBUT)</p>
                   <p className="text-[11px] text-slate-700 font-medium">Penyelaras G-TEPAT</p>
                   <p className="text-[11px] text-slate-500">Sekolah Kebangsaan Kepawa</p>
@@ -790,20 +1318,20 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
               </div>
 
               {/* 2. Disemak oleh (PK Kurikulum) */}
-              <div>
-                <p className="font-medium text-xs text-slate-600 mb-1">Disemak oleh:</p>
-                <div className="h-[80px] flex items-end justify-start pl-2 -mb-[7px]">
+              <div className="flex flex-col items-start">
+                <p className="font-medium text-xs text-slate-600 mb-0.5">Disemak oleh:</p>
+                <div className="w-full max-w-[215px] h-[62px] flex items-end justify-start pl-2 -mb-[7px] relative z-10">
                   {previewPkSig && (
                     <img
                       src={previewPkSig}
                       alt="Tandatangan PK Kurikulum"
-                      className="h-[74px] w-auto max-w-[190px] object-contain object-left-bottom"
+                      className="h-[56px] w-auto max-w-[144px] object-contain object-left-bottom"
                     />
                   )}
                 </div>
-                <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
+                <div className="w-full max-w-[215px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                   <p className="font-extrabold uppercase text-[11px] text-slate-900">
-                    (PN. {(settings.pk_pentadbiran || 'NURTITAH BINTI MEMBUAI').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})
+                    ({pkNameDisplay})
                   </p>
                   <p className="text-[11px] text-slate-700 font-medium">PK Kurikulum</p>
                   <p className="text-[11px] text-slate-500">Sekolah Kebangsaan Kepawa</p>
@@ -811,20 +1339,20 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
               </div>
 
               {/* 3. Disahkan oleh (Guru Besar) */}
-              <div>
-                <p className="font-medium text-xs text-slate-600 mb-1">Disahkan oleh:</p>
-                <div className="h-[80px] flex items-end justify-start pl-3 -mb-[5px]">
+              <div className="flex flex-col items-start">
+                <p className="font-medium text-xs text-slate-600 mb-0.5">Disahkan oleh:</p>
+                <div className="w-full max-w-[215px] h-[62px] flex items-end justify-start pl-[26px] -mb-[8px] relative z-10">
                   {previewGbSig && (
                     <img
                       src={previewGbSig}
                       alt="Tandatangan Guru Besar"
-                      className="h-[76px] w-auto max-w-[175px] object-contain object-left-bottom"
+                      className="h-[58px] w-auto max-w-[132px] object-contain object-left-bottom"
                     />
                   )}
                 </div>
-                <div className="w-[90%] max-w-[230px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
+                <div className="w-full max-w-[215px] border-t-[1.5px] border-slate-900 pt-1.5 leading-snug">
                   <p className="font-extrabold uppercase text-[11px] text-slate-900">
-                    (EN. {(settings.guru_besar || 'MOHD ZAHARI BIN TIBIN').replace(/^(PN\.?|EN\.?)\s+/i, '').toUpperCase()})
+                    ({gbNameDisplay})
                   </p>
                   <p className="text-[11px] text-slate-700 font-medium">Guru Besar</p>
                   <p className="text-[11px] text-slate-500">Sekolah Kebangsaan Kepawa</p>

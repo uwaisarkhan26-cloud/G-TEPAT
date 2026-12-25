@@ -21,6 +21,7 @@ import {
 import { StorageService, stripTeacherTitle } from './services/storageService';
 import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, isSukanRabuTarget } from './data/initialData';
 import { evaluateScanTiming, getLocalDateString } from './utils/attendanceTiming';
+import { resolveClassFromQrPayload } from './utils/qrClassMatcher';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { ToastContainer, ToastMessage } from './components/Toast';
@@ -215,15 +216,14 @@ export default function App() {
           setPendingScanClass(SUKAN_RABU_QR_CONFIG.nama);
           showToast(`Imbasan Kod QR Sukan & Permainan (Rabu 7.00–8.00 PG) dikesan! Sila log masuk untuk mengesahkan kehadiran bertugas.`, 'info');
         } else {
-          // Match with known classes
-          const matched = StorageService.getClasses().find(c => 
-            c.nama.toUpperCase() === cleanTarget.toUpperCase() ||
-            cleanTarget.toUpperCase().includes(c.nama.toUpperCase().replace(/\s+/g, '')) ||
-            cleanTarget.toUpperCase().includes(c.nama.toUpperCase())
-          );
-          const resolvedName = matched ? matched.nama : cleanTarget;
-          setPendingScanClass(resolvedName);
-          showToast(`Imbasan Kod QR dikesan bagi Kelas ${resolvedName}! Sila log masuk untuk merekod kehadiran.`, 'info');
+          // Match with known classes strictly
+          const qrMatch = resolveClassFromQrPayload(cleanTarget, StorageService.getClasses());
+          if (qrMatch.matched && qrMatch.className) {
+            setPendingScanClass(qrMatch.className);
+            showToast(`Imbasan Kod QR dikesan bagi Kelas ${qrMatch.className}! Sila log masuk untuk merekod kehadiran.`, 'info');
+          } else {
+            showToast(`Kod QR "${cleanTarget}" tidak dikenali sebagai kelas rasmi SK Kepawa.`, 'warning');
+          }
         }
       }
     } catch (e) {
@@ -700,35 +700,75 @@ export default function App() {
       return;
     }
 
-    // Match timetable slot accurately for the current active time window first
-    const matching =
-      timetable.find(t => t.hari === currentDay && t.kelas === className && t.slotId === activeSlotId) ||
-      timetable.find(t => t.hari === currentDay && t.kelas === className && t.guru === currentSession.nama) ||
-      timetable.find(t => t.kelas === className && t.guru === currentSession.nama) ||
-      timetable.find(t => t.hari === currentDay && t.kelas === className) ||
-      timetable.find(t => t.kelas === className);
+    // Normalize scanned class name strictly against official classes list
+    const activeClasses = classes.length > 0 ? classes : StorageService.getClasses();
+    const classResolution = resolveClassFromQrPayload(className, activeClasses);
+    const resolvedClassName = classResolution.matched && classResolution.className
+      ? classResolution.className
+      : className.trim().toUpperCase();
 
-    const subjekName = matching ? (subjects.find(s => s.kod === matching.subjek)?.nama || matching.subjek) : 'PdP Utama';
+    // Match timetable slot accurately using normalized day, slot, class, and teacher names
+    const activeTimetable = timetable.length > 0 ? timetable : StorageService.getTimetable();
+    const activeSubjects = subjects.length > 0 ? subjects : StorageService.getSubjects();
+    const normalizeText = (v?: string | null) => (v || '').trim().toUpperCase();
+    const teacherClean = stripTeacherTitle(currentSession.nama).toUpperCase();
+    const isSameTeacher = (guruName?: string | null) => {
+      const g = stripTeacherTitle(guruName || '').toUpperCase();
+      if (!g || !teacherClean) return false;
+      return g === teacherClean || g.includes(teacherClean) || teacherClean.includes(g);
+    };
+    const isSameClass = (clsName?: string | null) =>
+      normalizeText(clsName) === normalizeText(resolvedClassName);
+    const isSameSlot = (slotVal?: string | null) =>
+      normalizeText(slotVal) === normalizeText(activeSlotId);
+
+    const resolveSubjectLabel = (subjekCodeOrName?: string | null) => {
+      const raw = (subjekCodeOrName || '').trim();
+      if (!raw) return 'PdP Utama';
+      const byCode = activeSubjects.find(
+        (s) => normalizeText(s.kod) === normalizeText(raw) || normalizeText(s.nama) === normalizeText(raw)
+      );
+      return byCode ? byCode.nama : raw;
+    };
+
+    const matching =
+      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas) && isSameSlot(t.slotId) && isSameTeacher(t.guru)) ||
+      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas) && isSameSlot(t.slotId)) ||
+      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas) && isSameTeacher(t.guru)) ||
+      activeTimetable.find(t => isSameClass(t.kelas) && isSameTeacher(t.guru)) ||
+      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas)) ||
+      activeTimetable.find(t => isSameClass(t.kelas));
+
+    // Detect if this teacher is actually scheduled in a different class during the same active slot
+    const teacherScheduledSlotNow = activeTimetable.find(
+      t => t.hari === currentDay && isSameSlot(t.slotId) && isSameTeacher(t.guru) && !isSameClass(t.kelas)
+    );
+    const slotMismatchNote =
+      !timing.isOutsideSchoolHours && matching && !isSameTeacher(matching.guru) && teacherScheduledSlotNow
+        ? ` • Semakan Jadual: Guru dijadualkan di ${teacherScheduledSlotNow.kelas} (${resolveSubjectLabel(teacherScheduledSlotNow.subjek)})`
+        : '';
+
+    const subjekName = matching ? resolveSubjectLabel(matching.subjek) : 'PdP Utama';
     const slotId = timing.isOutsideSchoolHours && matching ? matching.slotId : activeSlotId;
     const masaLabel = timing.activeSlot.code || matching?.masa || '07:00-07:30';
 
-    const dupClass = hasRecentDuplicate(className, slotId);
+    const dupClass = hasRecentDuplicate(resolvedClassName, slotId);
     if (dupClass) {
       showToast(
-        `Kehadiran kelas ${className} (${slotId}) telah pun direkodkan pada ${dupClass.masa}.`,
+        `Kehadiran kelas ${resolvedClassName} (${slotId}) telah pun direkodkan pada ${dupClass.masa}.`,
         'info'
       );
-      setCurrentTab(isAdm ? 'dashboard' : 'scan-qr');
+      setCurrentTab(isAdm ? (stayOnMonitoring ? 'monitoring-live' : 'dashboard') : 'scan-qr');
       return;
     }
 
     StorageService.saveAttendanceRecord({
       guru: currentSession.nama,
-      kelas: className,
+      kelas: resolvedClassName,
       subjek: subjekName,
       slotId: slotId,
       status: timing.status,
-      catatan: `Imbasan QR ${className} (${currentDay} ${masaLabel}) • ${timing.reasonNote}`
+      catatan: `Imbasan QR ${resolvedClassName} (${currentDay} ${masaLabel}) • ${timing.reasonNote}${slotMismatchNote}`
     });
     refreshData();
     setTimeout(() => {
@@ -737,10 +777,15 @@ export default function App() {
       });
     }, 350);
 
-    if (timing.status === 'TEPAT MASA') {
-      showToast(`Kehadiran TEPAT MASA bagi kelas ${className} (${subjekName}) berjaya direkodkan!`, 'success');
+    if (slotMismatchNote && teacherScheduledSlotNow) {
+      showToast(
+        `Direkodkan di ${resolvedClassName} (${subjekName}). Nota: Jadual ${slotId} anda adalah di ${teacherScheduledSlotNow.kelas} (${resolveSubjectLabel(teacherScheduledSlotNow.subjek)}).`,
+        'warning'
+      );
+    } else if (timing.status === 'TEPAT MASA') {
+      showToast(`Kehadiran TEPAT MASA bagi kelas ${resolvedClassName} (${subjekName}) berjaya direkodkan!`, 'success');
     } else {
-      showToast(`Kehadiran kelas ${className} (${subjekName}) direkodkan (${timing.reasonNote}).`, 'warning');
+      showToast(`Kehadiran kelas ${resolvedClassName} (${subjekName}) direkodkan (${timing.reasonNote}).`, 'warning');
     }
     
     if (isAdm) {
