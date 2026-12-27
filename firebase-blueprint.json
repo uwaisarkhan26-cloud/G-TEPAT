@@ -250,12 +250,12 @@
     },
     "SchoolMasterDataDoc": {
       "title": "SchoolMasterDataDoc",
-      "description": "Synchronized school master dataset document (classes, subjects, timetable, students, reliefState, sukanSchedule, or schoolAssets) stored under schoolData/{docId}.",
+      "description": "Synchronized school master dataset document (classes, subjects, timetable, students, users, reliefState, sukanSchedule, or schoolAssets) stored under schoolData/{docId}.",
       "type": "object",
       "properties": {
         "docType": {
           "type": "string",
-          "enum": ["classes", "subjects", "timetable", "students", "reliefState", "sukanSchedule", "schoolAssets"],
+          "enum": ["classes", "subjects", "timetable", "students", "users", "reliefState", "sukanSchedule", "schoolAssets"],
           "maxLength": 30
         },
         "schemaVersion": {
@@ -301,7 +301,7 @@
     },
     "/schoolData/{docId}": {
       "schema": { "$ref": "#/entities/SchoolMasterDataDoc" },
-      "description": "Synchronized school master data (classes, subjects, timetable, students, reliefState, sukanSchedule, schoolAssets) readable by verified school users and writable only by verified admins."
+      "description": "Synchronized school master data (classes, subjects, timetable, students, users, reliefState, sukanSchedule, schoolAssets) readable by verified school users and writable only by verified admins."
     }
   }
 }

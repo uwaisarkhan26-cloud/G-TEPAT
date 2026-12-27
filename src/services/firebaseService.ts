@@ -473,6 +473,7 @@ export type SchoolMasterDocType =
   | 'subjects'
   | 'timetable'
   | 'students'
+  | 'users'
   | 'reliefState'
   | 'sukanSchedule'
   | 'schoolAssets';

@@ -13,6 +13,7 @@ import {
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { User, TimetableSlot, ClassItem, SystemSettings } from '../types';
+import { INITIAL_SLOTS } from '../data/initialData';
 import { SchoolLogo } from './SchoolLogo';
 import { StorageService } from '../services/storageService';
 import { SignatureManagerModal } from './SignatureManagerModal';
@@ -22,6 +23,37 @@ import {
   getSignaturesConfig,
   resolveSignatureSrc
 } from '../utils/signatureStorage';
+
+const SLOT_META_MAP = new Map<string, { index: number; code: string }>();
+INITIAL_SLOTS.forEach((s, idx) => {
+  SLOT_META_MAP.set(s.id, { index: idx, code: s.code });
+});
+
+const getSlotKey = (slot: TimetableSlot): string =>
+  `${slot.kelas}_${slot.slotId || slot.masa}`;
+
+const getSlotSortOrder = (slot: TimetableSlot): number => {
+  const meta = SLOT_META_MAP.get(slot.slotId);
+  if (meta) return meta.index;
+  return 999;
+};
+
+const getSlotDisplayMasa = (slot: TimetableSlot): string => {
+  const meta = SLOT_META_MAP.get(slot.slotId);
+  if (meta) return `${slot.slotId} (${meta.code})`;
+  return slot.masa || slot.slotId;
+};
+
+const getSlotDisplayMasaPlain = (slot: TimetableSlot): string => {
+  const meta = SLOT_META_MAP.get(slot.slotId);
+  if (meta) return meta.code;
+  return slot.masa || slot.slotId;
+};
+
+interface ReliefAssignmentEntry {
+  teacher: string;
+  isRepeated: boolean;
+}
 
 interface ReliefViewProps {
   timetable: TimetableSlot[];
@@ -151,16 +183,20 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     });
   }, [daySlots, absentTeachers]);
 
-  // Deduplicate slots to prevent overlapping / double rows
+  // Split all sessions into individual 30-minute slots (Pilihan A: 1 slot = 1 guru ganti berlainan)
   const slotsNeedingRelief = useMemo(() => {
     const map = new Map<string, TimetableSlot>();
     rawSlotsNeedingRelief.forEach(slot => {
-      const key = `${slot.kelas}_${slot.masa || slot.slotId}`;
+      const key = getSlotKey(slot);
       if (!map.has(key)) {
         map.set(key, slot);
       }
     });
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => {
+      const orderDiff = getSlotSortOrder(a) - getSlotSortOrder(b);
+      if (orderDiff !== 0) return orderDiff;
+      return (a.kelas || '').localeCompare(b.kelas || '');
+    });
   }, [rawSlotsNeedingRelief]);
 
   const toggleTeacherAbsent = (teacherName: string) => {
@@ -171,11 +207,16 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   };
 
   const getSlotReasonKey = (slot: TimetableSlot): string =>
+    `${selectedDay}_${getSlotKey(slot)}`;
+
+  const getLegacySlotReasonKey = (slot: TimetableSlot): string =>
     `${selectedDay}_${slot.kelas}_${slot.masa || slot.slotId}`;
 
   const getSelectedReasonOption = (slot: TimetableSlot): string => {
     const key = getSlotReasonKey(slot);
     if (slotReasons[key]) return slotReasons[key];
+    const legacyKey = getLegacySlotReasonKey(slot);
+    if (slotReasons[legacyKey]) return slotReasons[legacyKey];
     const isPerhimpunan =
       !slot.guru || slot.guru.trim() === '' || slot.subjek.toLowerCase().includes('perhimpunan');
     return isPerhimpunan ? 'Slot Perhimpunan' : 'Guru Tidak Hadir';
@@ -184,7 +225,8 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   const getEffectiveReasonText = (slot: TimetableSlot): string => {
     const selected = getSelectedReasonOption(slot);
     if (selected === 'Lain-lain') {
-      const custom = (customReasons[getSlotReasonKey(slot)] || '').trim();
+      const custom =
+        (customReasons[getSlotReasonKey(slot)] || customReasons[getLegacySlotReasonKey(slot)] || '').trim();
       return custom || 'Lain-lain';
     }
     return selected;
@@ -206,20 +248,22 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     }));
   };
 
-  // 100% AUTOMATIC BALANCED i-RELIEF ASSIGNMENT ACROSS ALL 183 WEEKLY SLOTS
-  // GURU BESAR (MOHD ZAHARI BIN TIBIN): HANYA 1 SLOT TAHAP 1 (THN 1-3) + 1 SLOT TAHAP 2 (THN 4-6) = 2 SLOT DARIPADA 183 SLOT
+  // 100% AUTOMATIC BALANCED i-RELIEF ASSIGNMENT (PILIHAN A: 1 SLOT 30 MINIT = 1 GURU GANTI BERLAINAN)
+  // - Elak guru ganti yang sama bagi slot berasingan dalam kelas & subjek yang sama (cth. Tasmik 2 slot → 2 guru berbeza)
+  // - Utamakan guru bebas paling kurang tugas hari tersebut dahulu, elak berturutan jika ada pilihan lain, kemudian beban mingguan
+  // - GURU BESAR (MOHD ZAHARI BIN TIBIN): HANYA 1 SLOT TAHAP 1 (THN 1-3) + 1 SLOT TAHAP 2 (THN 4-6) = 2 SLOT SEMINGGU
   const weeklyReliefPlan = useMemo(() => {
-    const assignmentsByDayKey: Record<string, string> = {};
+    const assignmentsByDayKey: Record<string, ReliefAssignmentEntry> = {};
     const gbTeacherNames = new Set(users.filter(isGuruBesar).map(u => u.nama));
     const availableTeachers = users
       .filter(u => !absentTeachers[u.nama])
       .map(u => u.nama);
     const regularTeachers = availableTeachers.filter(t => !gbTeacherNames.has(t));
 
-    // Count total unique sessions (183 slots across Isnin-Jumaat)
+    // Count total unique 30-minute slots across Isnin-Jumaat
     const uniqueSessionTracker = new Set<string>();
     timetable.forEach(s => {
-      uniqueSessionTracker.add(`${s.hari}_${s.kelas}_${s.masa || s.slotId}`);
+      uniqueSessionTracker.add(`${s.hari}_${getSlotKey(s)}`);
     });
     const totalWeeklySessions = uniqueSessionTracker.size;
 
@@ -249,65 +293,126 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       const slotsForHari = timetable.filter(t => t.hari === hari);
       if (slotsForHari.length === 0) return;
 
-      // Group raw TimetableSlot rows into deduplicated sessions for this day, preserving all slotIds (e.g. ['S2','S3'])
-      const sessionMap = new Map<string, { slot: TimetableSlot; slotIds: Set<string> }>();
+      // Expand into unique 30-minute slots sorted chronologically
+      const slotMap = new Map<string, TimetableSlot>();
       slotsForHari.forEach(slot => {
-        const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-        const existing = sessionMap.get(uniqueKey);
-        if (existing) {
-          existing.slotIds.add(slot.slotId);
-        } else {
-          sessionMap.set(uniqueKey, { slot, slotIds: new Set([slot.slotId]) });
+        const key = getSlotKey(slot);
+        if (!slotMap.has(key)) {
+          slotMap.set(key, slot);
         }
       });
 
-      const assignedSessionsThisDay: Array<{ teacher: string; slotIds: Set<string> }> = [];
+      const orderedSlots = Array.from(slotMap.entries()).sort(([, a], [, b]) => {
+        const orderDiff = getSlotSortOrder(a) - getSlotSortOrder(b);
+        if (orderDiff !== 0) return orderDiff;
+        return (a.kelas || '').localeCompare(b.kelas || '');
+      });
 
-      sessionMap.forEach(({ slot, slotIds }, uniqueKey) => {
+      const dailyReliefCount: Record<string, number> = {};
+      const lastAssignedSlotIndex: Record<string, number[]> = {};
+      const assignedBySlotId: Record<string, Set<string>> = {};
+      const assignedByClassToday: Record<string, Set<string>> = {};
+      const assignedByClassSubjectToday: Record<string, Set<string>> = {};
+
+      const sortCandidates = (pool: string[], currentOrder: number) =>
+        [...pool].sort((a, b) => {
+          const dayDiff = (dailyReliefCount[a] || 0) - (dailyReliefCount[b] || 0);
+          if (dayDiff !== 0) return dayDiff;
+
+          // Prefer teachers NOT assigned immediately adjacent slot (e.g., avoid S8 then S9 if tied)
+          const aAdj = (lastAssignedSlotIndex[a] || []).some(idx => Math.abs(idx - currentOrder) === 1) ? 1 : 0;
+          const bAdj = (lastAssignedSlotIndex[b] || []).some(idx => Math.abs(idx - currentOrder) === 1) ? 1 : 0;
+          if (aAdj !== bAdj) return aAdj - bAdj;
+
+          const weekDiff = (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0);
+          if (weekDiff !== 0) return weekDiff;
+
+          return a.localeCompare(b);
+        });
+
+      orderedSlots.forEach(([uniqueKey, slot]) => {
         const isTeacherAbsent = Boolean(slot.guru && absentTeachers[slot.guru]);
         const isTeacherEmpty = !slot.guru || slot.guru.trim() === '';
         if (!isTeacherAbsent && !isTeacherEmpty) return;
 
         const tahap = getClassTahap(slot.kelas);
-        const busyTeachersThisSlot = new Set<string>();
+        const currentOrder = getSlotSortOrder(slot);
+        const classKey = (slot.kelas || '').trim().toUpperCase();
+        const classSubjectKey = `${classKey}|${(slot.subjek || '').trim().toUpperCase()}`;
 
-        // Teachers scheduled in another class during overlapping period(s)
+        const busyTeachersThisSlot = new Set<string>();
+        // Teachers scheduled in another class during this exact 30-min slot
         slotsForHari.forEach(other => {
-          if (other.kelas !== slot.kelas && other.guru && (slotIds.has(other.slotId) || other.masa === slot.masa)) {
+          if (
+            other.kelas !== slot.kelas &&
+            other.guru &&
+            ((slot.slotId && other.slotId === slot.slotId) || (!slot.slotId && other.masa === slot.masa))
+          ) {
             busyTeachersThisSlot.add(other.guru);
           }
         });
 
-        // Teachers already assigned another i-Relief slot at overlapping period(s) on this day
-        assignedSessionsThisDay.forEach(assigned => {
-          for (const sid of slotIds) {
-            if (assigned.slotIds.has(sid)) {
-              busyTeachersThisSlot.add(assigned.teacher);
-              break;
-            }
-          }
-        });
+        // Teachers already assigned another i-Relief slot at this exact 30-min slot
+        const assignedThisPeriod = assignedBySlotId[slot.slotId];
+        if (assignedThisPeriod) {
+          assignedThisPeriod.forEach(t => busyTeachersThisSlot.add(t));
+        }
 
         const freeTeachers = availableTeachers.filter(
           tName => !busyTeachersThisSlot.has(tName) && isEligibleByGbCap(tName, tahap)
         );
 
+        const usedInClass = assignedByClassToday[classKey] || new Set<string>();
+        const usedInClassSubject = assignedByClassSubjectToday[classSubjectKey] || new Set<string>();
+
         let chosenTeacher = '';
+        let isRepeated = false;
+
         if (freeTeachers.length > 0) {
-          freeTeachers.sort((a, b) => (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0));
-          chosenTeacher = freeTeachers[0];
-        } else {
-          const fallbackPool = regularTeachers.length > 0 ? regularTeachers : availableTeachers;
-          const sortedFallback = [...fallbackPool].sort(
-            (a, b) => (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0)
+          // Tier 1: Never used in this class/subject today AND 0 relief slots today
+          const tier1 = freeTeachers.filter(
+            t => !usedInClass.has(t) && !usedInClassSubject.has(t) && (dailyReliefCount[t] || 0) === 0
           );
-          chosenTeacher = sortedFallback[0];
+          // Tier 2: Never used in this class/subject today
+          const tier2 = freeTeachers.filter(t => !usedInClass.has(t) && !usedInClassSubject.has(t));
+          // Tier 3: Never used in this exact class+subject today (guarantees Tasmik Slot 1 != Slot 2)
+          const tier3 = freeTeachers.filter(t => !usedInClassSubject.has(t));
+
+          if (tier1.length > 0) {
+            chosenTeacher = sortCandidates(tier1, currentOrder)[0];
+          } else if (tier2.length > 0) {
+            chosenTeacher = sortCandidates(tier2, currentOrder)[0];
+          } else if (tier3.length > 0) {
+            chosenTeacher = sortCandidates(tier3, currentOrder)[0];
+          } else {
+            chosenTeacher = sortCandidates(freeTeachers, currentOrder)[0];
+            isRepeated = true;
+          }
+        } else {
+          // Ultimate fallback: all teachers are teaching or absent during this 30-min slot
+          const fallbackPool = regularTeachers.length > 0 ? regularTeachers : availableTeachers;
+          const notYetClassSubj = fallbackPool.filter(t => !usedInClassSubject.has(t));
+          chosenTeacher = sortCandidates(notYetClassSubj.length > 0 ? notYetClassSubj : fallbackPool, currentOrder)[0];
+          isRepeated = true;
         }
 
         if (chosenTeacher) {
-          assignmentsByDayKey[`${hari}_${uniqueKey}`] = chosenTeacher;
-          assignedSessionsThisDay.push({ teacher: chosenTeacher, slotIds });
+          assignmentsByDayKey[`${hari}_${uniqueKey}`] = { teacher: chosenTeacher, isRepeated };
+          dailyReliefCount[chosenTeacher] = (dailyReliefCount[chosenTeacher] || 0) + 1;
           reliefWorkloadCount[chosenTeacher] = (reliefWorkloadCount[chosenTeacher] || 0) + 1;
+          if (!lastAssignedSlotIndex[chosenTeacher]) lastAssignedSlotIndex[chosenTeacher] = [];
+          lastAssignedSlotIndex[chosenTeacher].push(currentOrder);
+          if (slot.slotId) {
+            if (!assignedBySlotId[slot.slotId]) assignedBySlotId[slot.slotId] = new Set<string>();
+            assignedBySlotId[slot.slotId].add(chosenTeacher);
+          }
+          if (!assignedByClassToday[classKey]) assignedByClassToday[classKey] = new Set<string>();
+          assignedByClassToday[classKey].add(chosenTeacher);
+          if (!assignedByClassSubjectToday[classSubjectKey]) {
+            assignedByClassSubjectToday[classSubjectKey] = new Set<string>();
+          }
+          assignedByClassSubjectToday[classSubjectKey].add(chosenTeacher);
+
           if (gbTeacherNames.has(chosenTeacher)) {
             if (tahap === 1) gbTahap1Count += 1;
             else gbTahap2Count += 1;
@@ -325,7 +430,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   }, [timetable, users, classes, absentTeachers]);
 
   const reliefAssignments = useMemo(() => {
-    const dayAssignments: Record<string, string> = {};
+    const dayAssignments: Record<string, ReliefAssignmentEntry> = {};
     const prefix = `${selectedDay}_`;
     Object.keys(weeklyReliefPlan.assignmentsByDayKey).forEach(fullKey => {
       if (fullKey.startsWith(prefix)) {
@@ -443,18 +548,22 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
         ? `<tr><td colspan="7" style="text-align:center;padding:24px;color:#475569;font-style:italic;">Tiada slot I-RELIEF diperlukan pada hari ${selectedDay}.</td></tr>`
         : slotsNeedingRelief
             .map((slot, idx) => {
-              const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-              const reliefTeacher = reliefAssignments[uniqueKey] || '(Automatik)';
+              const uniqueKey = getSlotKey(slot);
+              const entry = reliefAssignments[uniqueKey];
+              const reliefTeacher = entry?.teacher || '(Automatik)';
+              const repeatTag = entry?.isRepeated
+                ? ` <span style="display:inline-block;margin-left:4px;padding:1px 5px;border-radius:4px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:8.5px;font-weight:800;">Ulangan</span>`
+                : '';
               const reasonText = getEffectiveReasonText(slot);
               return `
                 <tr>
                   <td style="text-align:center;font-weight:700;">${idx + 1}</td>
-                  <td style="font-family:monospace;font-weight:700;">${escapeHtml(slot.masa || slot.slotId)}</td>
+                  <td style="font-family:monospace;font-weight:700;white-space:nowrap;">${escapeHtml(getSlotDisplayMasa(slot))}</td>
                   <td style="font-weight:800;">${escapeHtml(slot.kelas)}</td>
                   <td>${escapeHtml(slot.subjek)}</td>
                   <td>${escapeHtml(slot.guru || '(Slot Perhimpunan)')}</td>
                   <td>${escapeHtml(reasonText)}</td>
-                  <td style="font-weight:800;color:#6e0c1f;">${escapeHtml(reliefTeacher)}</td>
+                  <td style="font-weight:800;color:#6e0c1f;">${escapeHtml(reliefTeacher)}${repeatTag}</td>
                 </tr>
               `;
             })
@@ -703,11 +812,14 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
         slotsNeedingRelief.length === 0
           ? [['-', '-', '-', 'Tiada slot I-RELIEF diperlukan pada hari ini.', '-', '-', '-']]
           : slotsNeedingRelief.map((slot, idx) => {
-              const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-              const assignedRelief = reliefAssignments[uniqueKey] || '(Automatik)';
+              const uniqueKey = getSlotKey(slot);
+              const entry = reliefAssignments[uniqueKey];
+              const assignedRelief = entry
+                ? `${entry.teacher}${entry.isRepeated ? ' (Ulangan)' : ''}`
+                : '(Automatik)';
               return [
                 String(idx + 1),
-                slot.masa || slot.slotId,
+                getSlotDisplayMasa(slot),
                 slot.kelas,
                 slot.subjek,
                 slot.guru || '(Slot Perhimpunan)',
@@ -845,9 +957,12 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
       content += `Tiada slot I-RELIEF diperlukan pada hari ini.\n`;
     } else {
       slotsNeedingRelief.forEach((slot, idx) => {
-        const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-        const reliefTeacher = reliefAssignments[uniqueKey] || '(Automatik)';
-        content += `${idx + 1}. Masa: ${slot.masa || slot.slotId}\n`;
+        const uniqueKey = getSlotKey(slot);
+        const entry = reliefAssignments[uniqueKey];
+        const reliefTeacher = entry
+          ? `${entry.teacher}${entry.isRepeated ? ' (Ulangan)' : ''}`
+          : '(Automatik)';
+        content += `${idx + 1}. Masa: ${getSlotDisplayMasa(slot)}\n`;
         content += `   Kelas: ${slot.kelas}\n`;
         content += `   Subjek: ${slot.subjek}\n`;
         content += `   Guru Asal: ${slot.guru || 'Slot Perhimpunan'}\n`;
@@ -1032,7 +1147,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                 Jadual I-RELIEF Automatik ({selectedDay})
               </h3>
               <p className="text-[11px] text-amber-100/80">
-                {slotsNeedingRelief.length} slot telah ditetapkan guru I-RELIEF secara automatik &amp; seimbang
+                {slotsNeedingRelief.length} slot (30 minit) telah ditetapkan guru I-RELIEF berlainan secara automatik &amp; seimbang
               </p>
             </div>
           </div>
@@ -1086,15 +1201,20 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
               </thead>
               <tbody className="divide-y divide-amber-500/20 font-medium">
                 {slotsNeedingRelief.map(slot => {
-                  const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
+                  const uniqueKey = getSlotKey(slot);
                   const reasonKey = getSlotReasonKey(slot);
                   const selectedReason = getSelectedReasonOption(slot);
-                  const assignedRelief = reliefAssignments[uniqueKey] || 'Tiada Guru I-RELIEF Tersedia';
+                  const entry = reliefAssignments[uniqueKey];
+                  const assignedRelief = entry?.teacher || 'Tiada Guru I-RELIEF Tersedia';
+                  const isRepeated = Boolean(entry?.isRepeated);
 
                   return (
                     <tr key={uniqueKey} className="hover:bg-[#32070f] transition text-white">
-                      <td className="p-3.5 pl-5 font-mono font-bold text-amber-300">
-                        {slot.masa || slot.slotId}
+                      <td className="p-3.5 pl-5 font-mono font-bold text-amber-300 whitespace-nowrap">
+                        <div>{getSlotDisplayMasaPlain(slot)}</div>
+                        {slot.slotId && (
+                          <div className="text-[10px] font-sans font-bold text-amber-100/70">Slot {slot.slotId}</div>
+                        )}
                       </td>
                       <td className="p-3.5 font-black text-white">{slot.kelas}</td>
                       <td className="p-3.5 font-semibold text-amber-200">{slot.subjek}</td>
@@ -1102,7 +1222,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                       <td className="p-3.5 min-w-[195px]">
                         <div className="space-y-1.5">
                           <select
-                            aria-label={`Pilih sebab kosong bagi ${slot.kelas} ${slot.masa || slot.slotId}`}
+                            aria-label={`Pilih sebab kosong bagi ${slot.kelas} ${getSlotDisplayMasa(slot)}`}
                             value={selectedReason}
                             onChange={(e) => handleReasonChange(slot, e.target.value)}
                             className={`no-print w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-amber-400/70 cursor-pointer transition ${
@@ -1126,7 +1246,7 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                           {selectedReason === 'Lain-lain' && (
                             <input
                               type="text"
-                              value={customReasons[reasonKey] || ''}
+                              value={customReasons[reasonKey] || customReasons[getLegacySlotReasonKey(slot)] || ''}
                               onChange={(e) => handleCustomReasonChange(slot, e.target.value)}
                               placeholder="Nyatakan sebab..."
                               className="no-print w-full rounded-lg border border-amber-400/45 bg-[#1a0307] px-2.5 py-1 text-[11px] font-semibold text-white placeholder:text-amber-100/40 focus:outline-none focus:ring-2 focus:ring-amber-400/70"
@@ -1138,9 +1258,19 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                         </div>
                       </td>
                       <td className="p-3.5 pr-5">
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-amber-400/20 to-amber-500/15 text-amber-300 font-black rounded-xl border border-amber-400/50 shadow-xs">
-                          <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                          <span>{assignedRelief}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-amber-400/20 to-amber-500/15 text-amber-300 font-black rounded-xl border border-amber-400/50 shadow-xs">
+                            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                            <span>{assignedRelief}</span>
+                          </div>
+                          {isRepeated && (
+                            <span
+                              title="Semua guru lain yang berkelapangan sedang mengajar atau tidak hadir pada slot ini."
+                              className="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-200 border border-rose-400/50 text-[10px] font-black uppercase tracking-wide"
+                            >
+                              Ulangan
+                            </span>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1276,14 +1406,15 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                       </tr>
                     ) : (
                       slotsNeedingRelief.map((slot, idx) => {
-                        const uniqueKey = `${slot.kelas}_${slot.masa || slot.slotId}`;
-                        const assignedRelief = reliefAssignments[uniqueKey] || '(Automatik)';
+                        const uniqueKey = getSlotKey(slot);
+                        const entry = reliefAssignments[uniqueKey];
+                        const assignedRelief = entry?.teacher || '(Automatik)';
 
                         return (
                           <tr key={uniqueKey} className="even:bg-slate-50">
                             <td className="border border-slate-400 p-2.5 text-center font-bold">{idx + 1}</td>
-                            <td className="border border-slate-400 p-2.5 font-mono font-bold">
-                              {slot.masa || slot.slotId}
+                            <td className="border border-slate-400 p-2.5 font-mono font-bold whitespace-nowrap">
+                              {getSlotDisplayMasa(slot)}
                             </td>
                             <td className="border border-slate-400 p-2.5 font-black">{slot.kelas}</td>
                             <td className="border border-slate-400 p-2.5 font-semibold">{slot.subjek}</td>
@@ -1292,7 +1423,12 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
                               {getEffectiveReasonText(slot)}
                             </td>
                             <td className="border border-slate-400 p-2.5 font-black text-[#4f0917]">
-                              {assignedRelief}
+                              <span>{assignedRelief}</span>
+                              {entry?.isRepeated && (
+                                <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-400 text-[9px] font-extrabold uppercase">
+                                  Ulangan
+                                </span>
+                              )}
                             </td>
                           </tr>
                         );

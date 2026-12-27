@@ -20,7 +20,7 @@ import {
   Student
 } from './types';
 import { StorageService, stripTeacherTitle } from './services/storageService';
-import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, STUDENTS_SCHEMA_VERSION, isSukanRabuTarget } from './data/initialData';
+import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, STUDENTS_SCHEMA_VERSION, TIMETABLE_SCHEMA_VERSION, isSukanRabuTarget } from './data/initialData';
 import { evaluateScanTiming, getLocalDateString, getLocalTimeString, getSlotWindows } from './utils/attendanceTiming';
 import { resolveClassFromQrPayload } from './utils/qrClassMatcher';
 import { Sidebar } from './components/Sidebar';
@@ -273,9 +273,14 @@ export default function App() {
       );
     };
 
+    const handleUsersUpdatedEvent = () => {
+      setUsers(StorageService.getUsers());
+    };
+
     window.addEventListener('online', handleOnlineReconnect);
     window.addEventListener('storage', handleStorageChange);
     window.addEventListener('gtepat-attendance-updated', handleLocalAttendanceEvent);
+    window.addEventListener('gtepat-users-updated', handleUsersUpdatedEvent);
     window.addEventListener('gtepat-firestore-write-error', handleFirestoreWriteError);
     window.addEventListener('focus', handleVisibilityOrFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
@@ -285,6 +290,7 @@ export default function App() {
       window.removeEventListener('online', handleOnlineReconnect);
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('gtepat-attendance-updated', handleLocalAttendanceEvent);
+      window.removeEventListener('gtepat-users-updated', handleUsersUpdatedEvent);
       window.removeEventListener('gtepat-firestore-write-error', handleFirestoreWriteError);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
@@ -316,11 +322,12 @@ export default function App() {
             loadSchoolMasterDataFromFirestore<SubjectItem>('subjects'),
             loadSchoolMasterDataFromFirestore<TimetableSlot>('timetable'),
             loadSchoolMasterDataFromFirestore<Student>('students'),
+            loadSchoolMasterDataFromFirestore<User>('users'),
             loadSchoolMasterObjectFromFirestore<Record<string, unknown>>('reliefState'),
             loadSchoolMasterObjectFromFirestore<Record<string, unknown>>('sukanSchedule'),
             loadSchoolMasterObjectFromFirestore<Record<string, unknown>>('schoolAssets')
           ])
-            .then(([clsDoc, sbjDoc, ttDoc, stdDoc, reliefDoc, sukanDoc, assetsDoc]) => {
+            .then(([clsDoc, sbjDoc, ttDoc, stdDoc, usersDoc, reliefDoc, sukanDoc, assetsDoc]) => {
               let updated = false;
               if (clsDoc?.items?.length) {
                 StorageService.applyFirestoreMasterData('classes', clsDoc.items);
@@ -341,6 +348,18 @@ export default function App() {
                   'students',
                   STUDENTS_SCHEMA_VERSION,
                   StorageService.getStudents(),
+                  fbUser
+                ).catch(() => {});
+              }
+              if (usersDoc?.items?.length) {
+                StorageService.applyFirestoreMasterData('users', usersDoc.items);
+                setUsers(StorageService.getUsers());
+              } else if (isFbAdmin) {
+                const sanitizedUsers = StorageService.getUsers().map(({ password_hash: _omit, ...rest }) => rest);
+                saveSchoolMasterDataToFirestore(
+                  'users',
+                  TIMETABLE_SCHEMA_VERSION,
+                  sanitizedUsers,
                   fbUser
                 ).catch(() => {});
               }
@@ -479,33 +498,20 @@ export default function App() {
     }
 
     const isTargetAdmin = user.role === 'admin' || user.role === 'pentadbir' || user.role === 'penyelaras';
-    const currentPass = user.password_hash || StorageService.getUserPassword(user.id) || (isTargetAdmin ? '#2027' : 'XBA6019');
+    const currentPass = user.password_hash || StorageService.getUserPassword(user.id) || '';
 
-    const isPassValid = isTargetAdmin || portalType === 'admin'
-      ? (
-          rawPass.length > 0 && (
-            rawPass === currentPass ||
-            rawPass === currentPass.trim() ||
-            rawPass === '#2027'
-          )
-        )
-      : (
-          !rawPass ||
-          rawPass === currentPass ||
-          rawPass === 'XBA6019' ||
-          rawPass.toUpperCase() === 'XBA6019' ||
-          rawPass === 'Guru#2026!' ||
-          rawPass === currentPass.trim() ||
-          rawPass === 'Elqorny@2412'
-        );
+    const isPassValid =
+      rawPass.length > 0 &&
+      currentPass.length > 0 &&
+      (rawPass === currentPass || rawPass === currentPass.trim());
 
     // Passcode check: Only if attempting Admin access with an admin account
     if (portalType === 'admin' && isTargetAdmin) {
       const code = (securityPasscode || '').trim();
       if (!code || (!isPassValid && !StorageService.verifySecurityPasscode(code))) {
-        return { 
-          success: false, 
-          message: 'Kata Laluan Pentadbir tidak sah! Sila masukkan kata laluan pentadbir (#2027).' 
+        return {
+          success: false,
+          message: 'Pengesahan tidak sah. Sila log masuk menggunakan butang Google / DELIMa.'
         };
       }
     }
@@ -513,9 +519,7 @@ export default function App() {
     if (!isPassValid) {
       return {
         success: false,
-        message: isTargetAdmin
-          ? 'Kata laluan pentadbir salah. Sila gunakan kata laluan baru (#2027) atau gunakan butang Tukar Kata Laluan.'
-          : 'Kata laluan salah. Sila semak semula atau gunakan butang Tukar Kata Laluan (Lalai Sementara: XBA6019).'
+        message: 'Kata laluan tidak sah. Sila gunakan butang Log Masuk Google / DELIMa.'
       };
     }
 
@@ -781,14 +785,20 @@ export default function App() {
       activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas)) ||
       activeTimetable.find(t => isSameClass(t.kelas));
 
-    // Detect if this teacher is actually scheduled in a different class during the same active slot
+    // Detect if this teacher is scheduled in another class OR scanning a class assigned to another teacher
     const teacherScheduledSlotNow = activeTimetable.find(
       t => t.hari === currentDay && isSameSlot(t.slotId) && isSameTeacher(t.guru) && !isSameClass(t.kelas)
     );
-    const slotMismatchNote =
-      !timing.isOutsideSchoolHours && matching && !isSameTeacher(matching.guru) && teacherScheduledSlotNow
-        ? ` • Semakan Jadual: Guru dijadualkan di ${teacherScheduledSlotNow.kelas} (${resolveSubjectLabel(teacherScheduledSlotNow.subjek)})`
-        : '';
+    const isOtherTeacherScheduledHere =
+      !timing.isOutsideSchoolHours &&
+      Boolean(matching) &&
+      !isSameTeacher(matching?.guru) &&
+      currentSession.role === 'guru';
+    const slotMismatchNote = isOtherTeacherScheduledHere && matching
+      ? teacherScheduledSlotNow
+        ? ` • Semakan Jadual: Guru dijadualkan di ${teacherScheduledSlotNow.kelas} (${resolveSubjectLabel(teacherScheduledSlotNow.subjek)}); kelas ini dijadualkan kepada ${matching.guru}`
+        : ` • Semakan Jadual: Slot ${activeSlotId} ${resolvedClassName} dijadualkan kepada ${matching.guru} (semak jika tugasan i-Relief)`
+      : '';
 
     const subjekName = matching ? resolveSubjectLabel(matching.subjek) : 'PdP Utama';
     const slotId = timing.isOutsideSchoolHours && matching ? matching.slotId : activeSlotId;
@@ -832,9 +842,11 @@ export default function App() {
       });
     }, 350);
 
-    if (slotMismatchNote && teacherScheduledSlotNow) {
+    if (isOtherTeacherScheduledHere && matching) {
       showToast(
-        `Direkodkan di ${resolvedClassName} (${subjekName}). Nota: Jadual ${slotId} anda adalah di ${teacherScheduledSlotNow.kelas} (${resolveSubjectLabel(teacherScheduledSlotNow.subjek)}).`,
+        teacherScheduledSlotNow
+          ? `Direkodkan di ${resolvedClassName} (${subjekName}). Nota: Jadual ${slotId} anda di ${teacherScheduledSlotNow.kelas}, kelas ini milik ${matching.guru}.`
+          : `Direkodkan di ${resolvedClassName} (${subjekName}). Nota: Slot ${slotId} dijadualkan kepada ${matching.guru} (sila sahkan jika i-Relief).`,
         'warning'
       );
     } else if (timing.status === 'TEPAT MASA') {
@@ -1043,10 +1055,22 @@ export default function App() {
             showToast(res.message, res.success ? 'success' : 'warning');
           }}
           onSwitchUser={(targetEmail) => {
+            if (!isAdmin) return;
             const user = users.find(u => u.email.toLowerCase() === targetEmail.toLowerCase());
             if (user) {
-              const isAdmTarget = user.role === 'admin' || user.role === 'pentadbir' || user.role === 'penyelaras';
-              handleLogin(user.email, user.password_hash || (isAdmTarget ? '#2027' : 'XBA6019'), true);
+              const switchedSession: SessionData = {
+                session_id: 'sess_' + Date.now(),
+                user_id: user.id,
+                username: user.username,
+                nama: user.nama,
+                role: user.role,
+                email: user.email,
+                created_at: new Date().toISOString(),
+                expires_at: new Date(Date.now() + 7 * 86400000).toISOString()
+              };
+              sessionStorage.setItem('gtepat_authenticated_session_v6', JSON.stringify(switchedSession));
+              localStorage.setItem('gtepat_remembered_session', JSON.stringify(switchedSession));
+              setSession(switchedSession);
               showToast(`Berjaya beralih ke peranan ${user.nama} (${user.role.toUpperCase()})`, 'success');
             }
           }}

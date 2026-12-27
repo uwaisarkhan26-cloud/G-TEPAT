@@ -18,6 +18,7 @@ import { ClassItem, SessionData, AttendanceRecord } from '../types';
 import { Html5Qrcode, Html5QrcodeSupportedFormats, CameraDevice } from 'html5-qrcode';
 import { evaluateScanTiming, formatSlotBadgeLabel } from '../utils/attendanceTiming';
 import { resolveClassFromQrPayload } from '../utils/qrClassMatcher';
+import { detectInAppBrowser } from '../utils/inAppBrowser';
 
 interface ScanQrViewProps {
   classes: ClassItem[];
@@ -47,6 +48,13 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
   const [lastScannedResult, setLastScannedResult] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const canUploadQrFile =
+    session.role === 'admin' ||
+    session.role === 'pentadbir' ||
+    session.role === 'penyelaras';
+
+  const inAppInfo = useMemo(() => detectInAppBrowser(), []);
 
   // User's recent attendance records (instant proof & verification that teacher's scan was saved)
   const myRecords = useMemo(() => {
@@ -308,8 +316,13 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
     };
   }, []);
 
-  // Handle File Upload
+  // Handle File Upload (Admin / Pentadbir / Penyelaras only)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canUploadQrFile) {
+      e.target.value = '';
+      setScanError('Akaun guru dihadkan kepada imbasan kamera langsung sahaja.');
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     setScanError(null);
@@ -347,6 +360,19 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
         <p className="text-[11px] sm:text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
           Halakan kamera ke <strong>Poster Kod QR di pintu kelas</strong> semasa masuk untuk merekod kehadiran tepat pada masanya.
         </p>
+
+        {/* In-App Browser Warning (WhatsApp / Telegram / Social WebView) */}
+        {inAppInfo.isInApp && (
+          <div className="mt-3 p-3 rounded-2xl bg-rose-50 border-2 border-rose-400 text-rose-950 text-left max-w-xl mx-auto flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div className="text-[11px] leading-snug">
+              <div className="font-black">Dibuka Dalam Aplikasi {inAppInfo.appName} — Kamera / GPS Mungkin Disekat</div>
+              <div className="text-rose-900 mt-0.5">
+                Sila tekan menu <strong>(&#8942;)</strong> dan pilih <strong>&ldquo;Buka dalam Chrome / Safari&rdquo;</strong> untuk menggunakan pengimbas kamera langsung dan lokasi GPS dengan lancar.
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Firebase Live Sync Indicator for Cross-Device Monitoring */}
         {isFirebaseConnected ? (
@@ -553,14 +579,16 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
                     <Camera className="w-4 h-4 text-slate-950" />
                     <span>Aktifkan Kamera Sekarang</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => captureInputRef.current?.click()}
-                    className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl text-xs font-black shadow-lg transition inline-flex items-center gap-2 cursor-pointer active:scale-95"
-                  >
-                    <Smartphone className="w-4 h-4 text-slate-950" />
-                    <span>Ambil Foto QR</span>
-                  </button>
+                  {canUploadQrFile && (
+                    <button
+                      type="button"
+                      onClick={() => captureInputRef.current?.click()}
+                      className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl text-xs font-black shadow-lg transition inline-flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <Smartphone className="w-4 h-4 text-slate-950" />
+                      <span>Ambil Foto QR</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -573,33 +601,44 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
               <span>Guru: <strong className="text-white">{session.nama}</strong></span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-xs text-gold-400 hover:text-gold-300 font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Muat Naik Fail QR</span>
-            </button>
+            {canUploadQrFile ? (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-xs text-gold-400 hover:text-gold-300 font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Muat Naik Fail QR</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300">
+                <Camera className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Kamera Langsung Sahaja</span>
+              </span>
+            )}
           </div>
         </div>
 
-      {/* Hidden File Inputs for Native Camera Capture & Gallery Image Scanning */}
-      <input
-        type="file"
-        ref={captureInputRef}
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={handleFileUpload}
-      />
-      <input
-        type="file"
-        ref={fileInputRef}
-        accept="image/*"
-        className="hidden"
-        onChange={handleFileUpload}
-      />
+      {/* Hidden File Inputs (Admin / Pentadbir / Penyelaras only) */}
+      {canUploadQrFile && (
+        <>
+          <input
+            type="file"
+            ref={captureInputRef}
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={handleFileUpload}
+          />
+          <input
+            type="file"
+            ref={fileInputRef}
+            accept="image/*"
+            className="hidden"
+            onChange={handleFileUpload}
+          />
+        </>
+      )}
 
       {/* Scanned Result Card */}
       {lastScannedResult && (

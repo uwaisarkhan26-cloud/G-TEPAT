@@ -254,25 +254,62 @@ export const StorageService = {
     try {
       const rawUsers: User[] = JSON.parse(localStorage.getItem(KEYS.USERS) || '[]');
       
-      // Build a map of any saved custom passwords by user ID, email, or username
+      // Build maps of saved custom passwords and cloud-synced profile fields
       const customPasswords = new Map<string, string>();
+      const savedProfiles = new Map<string, Partial<User>>();
+      const extraUsers: User[] = [];
+      const officialKeys = new Set<string>();
+      INITIAL_USERS.forEach(u => {
+        if (u.id) officialKeys.add(u.id);
+        if (u.email) officialKeys.add(u.email.toLowerCase().trim());
+      });
+
       if (Array.isArray(rawUsers)) {
         rawUsers.forEach(u => {
-          if (u && u.password_hash) {
+          if (!u) return;
+          if (u.password_hash) {
             if (u.id) customPasswords.set(u.id, u.password_hash);
             if (u.email) customPasswords.set(u.email.toLowerCase().trim(), u.password_hash);
             if (u.username) customPasswords.set(u.username.toLowerCase().trim(), u.password_hash);
           }
+          const profilePatch: Partial<User> = {};
+          if (u.nama) profilePatch.nama = u.nama;
+          if (u.no_staf !== undefined) profilePatch.no_staf = u.no_staf;
+          if (u.role) profilePatch.role = u.role;
+          if (u.status) profilePatch.status = u.status;
+          if (u.email) profilePatch.email = u.email;
+          if (u.username) profilePatch.username = u.username;
+          if (u.id) savedProfiles.set(u.id, profilePatch);
+          if (u.email) savedProfiles.set(u.email.toLowerCase().trim(), profilePatch);
+
+          const isOfficial =
+            (u.id && officialKeys.has(u.id)) ||
+            (u.email && officialKeys.has(u.email.toLowerCase().trim()));
+          if (!isOfficial && u.id && u.email && u.nama) {
+            extraUsers.push({
+              id: u.id,
+              username: u.username || u.email.split('@')[0],
+              email: u.email,
+              nama: u.nama,
+              no_staf: u.no_staf || '',
+              role: u.role || 'guru',
+              status: u.status || 'aktif',
+              password_hash: u.password_hash || ''
+            });
+          }
         });
       }
 
-      // Strictly map authoritative master list (INITIAL_USERS) as single source of truth
+      // Strictly map authoritative master list (INITIAL_USERS) overlaid with any synced profile fields
       const officialUsers: User[] = INITIAL_USERS.map(initUser => {
         const isAdminRole = initUser.role === 'admin' || initUser.role === 'pentadbir' || initUser.role === 'penyelaras';
         const rawSaved =
           customPasswords.get(initUser.id) ||
           customPasswords.get(initUser.email.toLowerCase().trim()) ||
           customPasswords.get(initUser.username.toLowerCase().trim());
+        const syncedProfile =
+          savedProfiles.get(initUser.id) ||
+          savedProfiles.get(initUser.email.toLowerCase().trim());
 
         const savedPass =
           isAdminRole && (!rawSaved || rawSaved === 'XBA6019' || rawSaved === 'Guru#2026!')
@@ -281,13 +318,16 @@ export const StorageService = {
 
         return {
           ...initUser,
+          ...(syncedProfile || {}),
           password_hash: savedPass
         };
       });
 
+      const mergedUsers = [...officialUsers, ...extraUsers];
+
       // Always save the clean, verified user database to localStorage
-      localStorage.setItem(KEYS.USERS, JSON.stringify(officialUsers));
-      return officialUsers;
+      localStorage.setItem(KEYS.USERS, JSON.stringify(mergedUsers));
+      return mergedUsers;
     } catch {
       localStorage.setItem(KEYS.USERS, JSON.stringify(INITIAL_USERS));
       return INITIAL_USERS;
@@ -297,6 +337,14 @@ export const StorageService = {
   saveUsers(users: User[]) {
     localMutationRevision++;
     localStorage.setItem(KEYS.USERS, JSON.stringify(users));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('gtepat-users-updated'));
+    }
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      // Security: NEVER store password_hash inside publicly readable schoolData/users
+      const sanitizedUsers = users.map(({ password_hash: _omit, ...rest }) => rest);
+      saveSchoolMasterDataToFirestore('users', TIMETABLE_SCHEMA_VERSION, sanitizedUsers, auth.currentUser).catch(() => {});
+    }
   },
 
   updateUserPassword(userIdOrEmail: string, newPasswordPlain: string): { success: boolean; user?: User } {
@@ -866,7 +914,7 @@ export const StorageService = {
     }
   },
 
-  applyFirestoreMasterData(docType: 'classes' | 'subjects' | 'timetable' | 'students', items: unknown[]) {
+  applyFirestoreMasterData(docType: 'classes' | 'subjects' | 'timetable' | 'students' | 'users', items: unknown[]) {
     if (!Array.isArray(items) || items.length === 0) return;
     if (docType === 'classes') localStorage.setItem(KEYS.CLASSES, JSON.stringify(items));
     if (docType === 'subjects') localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(items));
@@ -875,6 +923,47 @@ export const StorageService = {
       localStorage.setItem(KEYS.STUDENTS, JSON.stringify(items));
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('gtepat-students-updated'));
+      }
+    }
+    if (docType === 'users') {
+      // Preserve any local password_hash while applying cloud-synced profile fields (no password_hash from cloud)
+      let localUsers: User[] = [];
+      try {
+        localUsers = JSON.parse(localStorage.getItem(KEYS.USERS) || '[]');
+      } catch {
+        localUsers = [];
+      }
+      const localPwdMap = new Map<string, string>();
+      localUsers.forEach(lu => {
+        if (!lu?.password_hash) return;
+        if (lu.id) localPwdMap.set(lu.id, lu.password_hash);
+        if (lu.email) localPwdMap.set(lu.email.toLowerCase().trim(), lu.password_hash);
+      });
+
+      const merged: User[] = (items as Array<Partial<User>>)
+        .filter((cu): cu is Partial<User> & { id: string; email: string; nama: string } =>
+          Boolean(cu && typeof cu.id === 'string' && typeof cu.email === 'string' && typeof cu.nama === 'string')
+        )
+        .map(cu => {
+          const emailKey = cu.email.toLowerCase().trim();
+          const preservedPwd = localPwdMap.get(cu.id) || localPwdMap.get(emailKey) || '';
+          return {
+            id: cu.id,
+            username: cu.username || cu.email.split('@')[0],
+            email: cu.email,
+            nama: cu.nama,
+            no_staf: cu.no_staf || '',
+            role: (cu.role as User['role']) || 'guru',
+            status: (cu.status as User['status']) || 'aktif',
+            password_hash: preservedPwd
+          };
+        });
+
+      if (merged.length > 0) {
+        localStorage.setItem(KEYS.USERS, JSON.stringify(merged));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('gtepat-users-updated'));
+        }
       }
     }
   },
