@@ -553,7 +553,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                       </span>
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500 mt-0.5 tabular-nums">
-                      Slot {formatSlotBadgeLabel(r.slotId)}
+                      Slot {formatSlotBadgeLabel(r.slotId, r.kelas)}
                     </div>
                   </div>
                   <span
@@ -665,7 +665,7 @@ export const RekodView: React.FC<RekodViewProps> = ({
                           <Clock className="w-3 h-3 text-slate-400" /> {r.masa}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold whitespace-nowrap">
-                          {formatSlotBadgeLabel(r.slotId)}
+                          {formatSlotBadgeLabel(r.slotId, r.kelas)}
                         </span>
                       </div>
                     </td>

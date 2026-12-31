@@ -724,8 +724,15 @@ export default function App() {
     };
 
     if (isSukanRabuTarget(className)) {
+      if (!timing.isSchoolDay || currentDay !== 'Rabu') {
+        showToast(
+          `Imbasan ditolak: Kod QR ${SUKAN_RABU_QR_CONFIG.nama} hanya dibuka pada hari Rabu (07:00–08:00 PG). Hari ini ialah ${timing.isSchoolDay ? currentDay : 'hujung minggu'}.`,
+          'warning'
+        );
+        return;
+      }
       const currentMins = now.getHours() * 60 + now.getMinutes();
-      const sukanSlotId = currentDay === 'Rabu' && currentMins >= 7 * 60 + 30 && currentMins < 8 * 60 ? 'S2' : 'S1';
+      const sukanSlotId = currentMins >= 7 * 60 + 30 && currentMins < 8 * 60 ? 'S2' : 'S1';
 
       const dupSukan = hasRecentDuplicate(SUKAN_RABU_QR_CONFIG.nama, sukanSlotId);
       if (dupSukan) {
@@ -801,23 +808,40 @@ export default function App() {
       return byCode ? byCode.nama : raw;
     };
 
-    const matching =
-      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas) && isSameSlot(t.slotId) && isSameTeacher(t.guru)) ||
-      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas) && isSameSlot(t.slotId)) ||
-      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas) && isSameTeacher(t.guru)) ||
-      activeTimetable.find(t => isSameClass(t.kelas) && isSameTeacher(t.guru)) ||
-      activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas)) ||
-      activeTimetable.find(t => isSameClass(t.kelas));
+    const slotOrderIndex = (sId?: string | null): number => {
+      const match = /^S(\d+)$/i.exec((sId || '').trim());
+      return match ? Number(match[1]) : 999;
+    };
 
     const activeUsers = users.length > 0 ? users : StorageService.getUsers();
     const reliefState = StorageService.getReliefState();
-    const reliefMatch = !timing.isOutsideSchoolHours && matching
+
+    const isAllTeachersSlot = (guruName?: string | null) =>
+      normalizeText(guruName).includes('SEMUA GURU');
+
+    // 1. Exact real-time match for THIS teacher (or all-teacher sessions like Perhimpunan / KOKO) in THIS class & slot
+    const exactCurrentMatch = !timing.isOutsideSchoolHours
+      ? activeTimetable.find(
+          (t) =>
+            t.hari === currentDay &&
+            isSameClass(t.kelas) &&
+            isSameSlot(t.slotId) &&
+            (isSameTeacher(t.guru) || isAllTeachersSlot(t.guru))
+        )
+      : undefined;
+
+    // 2. Class slot currently scheduled at activeSlotId (used ONLY to detect i-Relief or explain mismatch)
+    const classSlotAtActiveTime = !timing.isOutsideSchoolHours
+      ? activeTimetable.find((t) => t.hari === currentDay && isSameClass(t.kelas) && isSameSlot(t.slotId))
+      : undefined;
+
+    const reliefMatch = !timing.isOutsideSchoolHours && !exactCurrentMatch && classSlotAtActiveTime
       ? findActiveReliefForScan({
           hari: currentDay,
           kelas: resolvedClassName,
           slotId: activeSlotId,
           scannedTeacherName: currentSession.nama,
-          matchingSlot: matching,
+          matchingSlot: classSlotAtActiveTime,
           timetable: activeTimetable,
           users: activeUsers,
           classes: activeClasses,
@@ -825,43 +849,123 @@ export default function App() {
         })
       : null;
 
-    // Detect if this teacher is scheduled in another class OR scanning a class assigned to another teacher
-    const teacherScheduledSlotNow = activeTimetable.find(
-      t => t.hari === currentDay && isSameSlot(t.slotId) && isSameTeacher(t.guru) && !isSameClass(t.kelas)
-    );
     const isMatchedReliefScan = Boolean(reliefMatch?.isMatchedRelief);
     const isUnmatchedReliefScan = Boolean(reliefMatch?.isAnyReliefSlot && !reliefMatch.isMatchedRelief);
+
+    // 3. This teacher's OWN slots in the scanned class today (sorted chronologically)
+    const myTodaySlots = activeTimetable
+      .filter((t) => t.hari === currentDay && isSameClass(t.kelas) && isSameTeacher(t.guru))
+      .sort((a, b) => slotOrderIndex(a.slotId) - slotOrderIndex(b.slotId));
+
+    // Prefer first slot today not yet recorded by this teacher in this class
+    const alreadyRecordedSlotIdsToday = new Set(
+      StorageService.getAttendance()
+        .filter(
+          (r) =>
+            r.tarikh === todayDate &&
+            isSameTeacher(r.guru) &&
+            isSameClass(r.kelas)
+        )
+        .map((r) => normalizeText(r.slotId))
+    );
+    const nextUnrecordedMySlotToday = myTodaySlots.find(
+      (s) => !alreadyRecordedSlotIdsToday.has(normalizeText(s.slotId))
+    );
+
+    // 4. This teacher's OWN slots in the scanned class on OTHER days (fallback only when no slot today)
+    const myOtherDaySlots = activeTimetable
+      .filter((t) => isSameClass(t.kelas) && isSameTeacher(t.guru))
+      .sort((a, b) => slotOrderIndex(a.slotId) - slotOrderIndex(b.slotId));
+
+    let matching = exactCurrentMatch;
+    let usedFallbackTeacherSlot = false;
+    let usedOtherDayTeacherSlot = false;
+
+    if (!matching && (isMatchedReliefScan || isUnmatchedReliefScan) && classSlotAtActiveTime) {
+      matching = classSlotAtActiveTime;
+    } else if (!matching && myTodaySlots.length > 0) {
+      matching = nextUnrecordedMySlotToday || myTodaySlots[myTodaySlots.length - 1];
+      usedFallbackTeacherSlot = true;
+    } else if (!matching && myOtherDaySlots.length > 0) {
+      matching = myOtherDaySlots[0];
+      usedOtherDayTeacherSlot = true;
+    }
+
+    // Strict guard: NEVER record another teacher's class/subject under this teacher's name
+    if (!matching) {
+      const hintNow = classSlotAtActiveTime
+        ? ` (slot semasa ${classSlotAtActiveTime.slotId}: ${resolveSubjectLabel(classSlotAtActiveTime.subjek)} oleh ${classSlotAtActiveTime.guru})`
+        : '';
+      showToast(
+        `Imbasan ditolak: ${currentSession.nama} tiada jadual mata pelajaran atau tugasan i-Relief di kelas ${resolvedClassName}${hintNow}.`,
+        'error'
+      );
+      return;
+    }
+
+    // Detect if this teacher is scheduled in another class right now
+    const teacherScheduledSlotNow = activeTimetable.find(
+      (t) => t.hari === currentDay && isSameSlot(t.slotId) && isSameTeacher(t.guru) && !isSameClass(t.kelas)
+    );
     const isOtherTeacherScheduledHere =
       !timing.isOutsideSchoolHours &&
       !isMatchedReliefScan &&
       !isUnmatchedReliefScan &&
-      Boolean(matching) &&
-      !isSameTeacher(matching?.guru) &&
-      currentSession.role === 'guru';
+      Boolean(classSlotAtActiveTime) &&
+      !isSameTeacher(classSlotAtActiveTime?.guru) &&
+      !exactCurrentMatch;
+
+    const subjekName = resolveSubjectLabel(matching.subjek);
+    const slotId =
+      exactCurrentMatch || isMatchedReliefScan || isUnmatchedReliefScan
+        ? activeSlotId
+        : matching.slotId;
+    const allSlotWindows = getSlotWindows(toleranceMins, 5, resolvedClassName);
+    const resolvedSlotWindow = allSlotWindows.find((w) => w.id === slotId) || timing.activeSlot;
+    const masaLabel = resolvedSlotWindow.code || matching.masa || '07:00-07:30';
+    const scanTimeStr = getLocalTimeString(now);
+
     const reliefNote = isMatchedReliefScan && reliefMatch
       ? ` • [i-RELIEF] Guru Ganti menggantikan ${reliefMatch.originalTeacher} (${reliefMatch.reason})`
       : isUnmatchedReliefScan && reliefMatch
         ? ` • [i-RELIEF: Semakan] Guru asal ${reliefMatch.originalTeacher} (${reliefMatch.reason}) tidak hadir; guru ganti sistem ialah ${reliefMatch.assignedTeacher}`
         : '';
-    const slotMismatchNote = reliefNote || (isOtherTeacherScheduledHere && matching
-      ? teacherScheduledSlotNow
-        ? ` • Semakan Jadual: Guru dijadualkan di ${teacherScheduledSlotNow.kelas} (${resolveSubjectLabel(teacherScheduledSlotNow.subjek)}); kelas ini dijadualkan kepada ${matching.guru}`
-        : ` • Semakan Jadual: Slot ${activeSlotId} ${resolvedClassName} dijadualkan kepada ${matching.guru} (semak jika tugasan i-Relief)`
-      : '');
-
-    const subjekName = matching ? resolveSubjectLabel(matching.subjek) : 'PdP Utama';
-    const slotId = timing.isOutsideSchoolHours && matching ? matching.slotId : activeSlotId;
-    const allSlotWindows = getSlotWindows(toleranceMins, 5, resolvedClassName);
-    const resolvedSlotWindow = allSlotWindows.find((w) => w.id === slotId) || timing.activeSlot;
-    const masaLabel = resolvedSlotWindow.code || matching?.masa || '07:00-07:30';
-    const scanTimeStr = getLocalTimeString(now);
+    const slotMismatchNote = reliefNote || (usedOtherDayTeacherSlot
+      ? ` • Padanan Jadual Guru: Tiada jadual ${currentDay} di ${resolvedClassName}; dipadankan subjek guru (${matching.hari} ${matching.slotId}: ${subjekName})`
+      : usedFallbackTeacherSlot && !timing.isOutsideSchoolHours
+        ? teacherScheduledSlotNow
+          ? ` • Padanan Subjek Guru (${matching.slotId} ${masaLabel}) • Nota: Waktu ini (${activeSlotId}) guru dijadualkan di ${teacherScheduledSlotNow.kelas}`
+          : ` • Padanan Subjek Guru (${matching.slotId} ${masaLabel}) — diimbas di luar waktu slot sebenar`
+        : isOtherTeacherScheduledHere && classSlotAtActiveTime
+          ? ` • Semakan Jadual: Slot ${activeSlotId} ${resolvedClassName} dijadualkan kepada ${classSlotAtActiveTime.guru}`
+          : '');
 
     let finalReasonNote = timing.reasonNote;
-    if (timing.isOutsideSchoolHours && matching) {
+    let finalStatus: 'TEPAT MASA' | 'LEWAT' = timing.status;
+    const scanMins = now.getHours() * 60 + now.getMinutes();
+
+    if (timing.isOutsideSchoolHours) {
       const scanHHMM = scanTimeStr.slice(0, 5);
+      finalStatus = 'LEWAT';
       finalReasonNote = !timing.isSchoolDay
         ? `Di luar hari persekolahan (Imbasan ${scanHHMM} • Slot ${slotId}: ${masaLabel})`
         : `Lewat — Imbasan ${scanHHMM} di luar waktu sesi sekolah (Slot ${slotId}: ${masaLabel} • Zon tepat masa ${resolvedSlotWindow.windowDisplay})`;
+    } else if (usedFallbackTeacherSlot || usedOtherDayTeacherSlot) {
+      // Evaluate strictly against the teacher's matched slot window
+      if (usedOtherDayTeacherSlot) {
+        finalStatus = 'LEWAT';
+        finalReasonNote = `Imbasan luar hari jadual (${currentDay} ${scanTimeStr.slice(0, 5)} • Jadual rasmi: ${matching.hari} ${slotId} ${masaLabel})`;
+      } else if (scanMins >= resolvedSlotWindow.earlyStartMinutes && scanMins <= resolvedSlotWindow.lateCutoffMinutes) {
+        finalStatus = 'TEPAT MASA';
+        finalReasonNote = `Tepat Masa (Zon ${resolvedSlotWindow.windowDisplay} • Slot ${slotId}: ${masaLabel})`;
+      } else if (scanMins < resolvedSlotWindow.earlyStartMinutes) {
+        finalStatus = 'TEPAT MASA';
+        finalReasonNote = `Hadir Awal Sebelum Slot ${slotId} (${masaLabel})`;
+      } else {
+        const diffLate = scanMins - resolvedSlotWindow.startMinutes;
+        finalStatus = 'LEWAT';
+        finalReasonNote = `Lewat ${diffLate} minit dari ${resolvedSlotWindow.startTimeDisplay} (Had tepat masa: ${resolvedSlotWindow.windowDisplay.split('–')[1]?.trim() || resolvedSlotWindow.startTimeDisplay})`;
+      }
     }
 
     const dupClass = hasRecentDuplicate(resolvedClassName, slotId);
@@ -881,8 +985,8 @@ export default function App() {
       kelas: resolvedClassName,
       subjek: subjekName,
       slotId: slotId,
-      status: timing.status,
-      catatan: `Imbasan QR ${resolvedClassName} (${currentDay} ${masaLabel}) • ${finalReasonNote}${slotMismatchNote}`
+      status: finalStatus,
+      catatan: `Imbasan QR ${resolvedClassName} (${usedOtherDayTeacherSlot ? matching.hari : currentDay} ${masaLabel}) • ${finalReasonNote}${slotMismatchNote}`
     });
     refreshData();
     setTimeout(() => {
@@ -893,22 +997,20 @@ export default function App() {
 
     if (isMatchedReliefScan && reliefMatch) {
       showToast(
-        `Kehadiran i-RELIEF ${resolvedClassName} (${subjekName}) menggantikan ${reliefMatch.originalTeacher} berjaya direkodkan (${timing.status})!`,
-        timing.status === 'TEPAT MASA' ? 'success' : 'warning'
+        `Kehadiran i-RELIEF ${resolvedClassName} (${subjekName}) menggantikan ${reliefMatch.originalTeacher} berjaya direkodkan (${finalStatus})!`,
+        finalStatus === 'TEPAT MASA' ? 'success' : 'warning'
       );
     } else if (isUnmatchedReliefScan && reliefMatch) {
       showToast(
         `Direkodkan sebagai i-RELIEF ${resolvedClassName} (${subjekName}). Nota: Guru ganti sistem bagi ${reliefMatch.originalTeacher} ialah ${reliefMatch.assignedTeacher}.`,
         'warning'
       );
-    } else if (isOtherTeacherScheduledHere && matching) {
+    } else if (usedOtherDayTeacherSlot || (usedFallbackTeacherSlot && !timing.isOutsideSchoolHours)) {
       showToast(
-        teacherScheduledSlotNow
-          ? `Direkodkan di ${resolvedClassName} (${subjekName}). Nota: Jadual ${slotId} anda di ${teacherScheduledSlotNow.kelas}, kelas ini milik ${matching.guru}.`
-          : `Direkodkan di ${resolvedClassName} (${subjekName}). Nota: Slot ${slotId} dijadualkan kepada ${matching.guru} (sila sahkan jika i-Relief).`,
-        'warning'
+        `Direkodkan mengikut subjek guru: ${resolvedClassName} (${subjekName} · ${slotId} ${masaLabel}) — ${finalStatus}.`,
+        finalStatus === 'TEPAT MASA' ? 'success' : 'warning'
       );
-    } else if (timing.status === 'TEPAT MASA') {
+    } else if (finalStatus === 'TEPAT MASA') {
       showToast(`Kehadiran TEPAT MASA bagi kelas ${resolvedClassName} (${subjekName}) berjaya direkodkan!`, 'success');
     } else {
       showToast(`Kehadiran kelas ${resolvedClassName} (${subjekName}) direkodkan (${finalReasonNote}).`, 'warning');

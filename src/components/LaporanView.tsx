@@ -73,7 +73,7 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
         r.isOfficialActivity ? 'RASMI' : ++csvSeq,
         r.tarikh,
         r.masa,
-        formatSlotBadgeLabel(r.slotId),
+        formatSlotBadgeLabel(r.slotId, r.kelas),
         r.guru,
         r.kelas,
         r.subjek,
@@ -313,7 +313,7 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
                                 <Clock className="w-3 h-3 text-indigo-500" /> {r.masa}
                               </span>
                               <span className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800 font-semibold">
-                                {formatSlotBadgeLabel(r.slotId)}
+                                {formatSlotBadgeLabel(r.slotId, r.kelas)}
                               </span>
                             </div>
                           </td>
@@ -340,7 +340,7 @@ export const LaporanView: React.FC<LaporanViewProps> = ({
                               <Clock className="w-3 h-3 text-slate-400" /> {r.masa}
                             </span>
                             <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-semibold">
-                              {formatSlotBadgeLabel(r.slotId)}
+                              {formatSlotBadgeLabel(r.slotId, r.kelas)}
                             </span>
                           </div>
                         </td>

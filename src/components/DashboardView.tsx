@@ -349,7 +349,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="min-w-0">
                       <p className="font-bold text-white truncate">{rec.guru}</p>
                       <p className="text-[11px] text-amber-100/75 font-mono truncate">
-                        Kelas: <strong className="text-amber-300">{rec.kelas}</strong> | {formatSlotBadgeLabel(rec.slotId)} | Subjek: {rec.subjek}
+                        Kelas: <strong className="text-amber-300">{rec.kelas}</strong> | {formatSlotBadgeLabel(rec.slotId, rec.kelas)} | Subjek: {rec.subjek}
                       </p>
                     </div>
                   </div>

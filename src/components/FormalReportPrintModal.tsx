@@ -149,7 +149,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             <td style="text-align:center;font-weight:900;font-size:8px;color:#3730a3;">RASMI</td>
             <td style="font-family:ui-monospace,monospace;font-weight:700;font-size:9px;">${escapeHtml(r.tarikh)}</td>
             <td style="font-family:ui-monospace,monospace;text-align:center;font-weight:700;font-size:9px;">${escapeHtml(r.masa)}</td>
-            <td style="font-family:ui-monospace,monospace;text-align:center;font-size:8.5px;color:#3730a3;font-weight:700;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
+            <td style="font-family:ui-monospace,monospace;text-align:center;font-size:8.5px;color:#3730a3;font-weight:700;">${escapeHtml(formatSlotBadgeLabel(r.slotId, r.kelas))}</td>
             <td style="font-weight:700;color:#1e1b4b;">${escapeHtml(r.guru)}</td>
             <td style="text-align:center;font-weight:800;color:#312e81;">${escapeHtml(r.kelas)}</td>
             <td style="font-weight:700;color:#312e81;">${escapeHtml(r.subjek)}</td>
@@ -165,7 +165,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
             <td style="text-align:center;font-weight:700;">${realSeq}</td>
             <td style="font-family:ui-monospace,monospace;font-size:9px;">${escapeHtml(r.tarikh)}</td>
             <td style="font-family:ui-monospace,monospace;text-align:center;font-weight:700;font-size:9px;">${escapeHtml(r.masa)}</td>
-            <td style="font-family:ui-monospace,monospace;text-align:center;font-size:8.5px;color:#334155;">${escapeHtml(formatSlotBadgeLabel(r.slotId))}</td>
+            <td style="font-family:ui-monospace,monospace;text-align:center;font-size:8.5px;color:#334155;">${escapeHtml(formatSlotBadgeLabel(r.slotId, r.kelas))}</td>
             <td style="font-weight:700;color:#0f172a;">${escapeHtml(r.guru)}</td>
             <td style="text-align:center;font-weight:800;color:#1e293b;">${escapeHtml(r.kelas)}</td>
             <td style="color:#334155;">${escapeHtml(r.subjek)}</td>
@@ -611,7 +611,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
                 r.isOfficialActivity ? 'RASMI' : String(++pdfSeq),
                 r.tarikh,
                 r.masa,
-                formatSlotBadgeLabel(r.slotId),
+                formatSlotBadgeLabel(r.slotId, r.kelas),
                 r.guru,
                 r.kelas,
                 r.subjek,
@@ -904,7 +904,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
         r.isOfficialActivity ? 'RASMI' : ++csvSeq,
         r.tarikh,
         r.masa,
-        formatSlotBadgeLabel(r.slotId),
+        formatSlotBadgeLabel(r.slotId, r.kelas),
         r.guru,
         r.kelas,
         r.subjek,
@@ -1218,7 +1218,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
                               <td className="p-2 border-r border-slate-300 font-mono text-[10px] font-bold">{r.tarikh}</td>
                               <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-bold">{r.masa}</td>
                               <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-semibold text-indigo-800">
-                                {formatSlotBadgeLabel(r.slotId)}
+                                {formatSlotBadgeLabel(r.slotId, r.kelas)}
                               </td>
                               <td className="p-2 border-r border-slate-300 font-bold text-indigo-950">{r.guru}</td>
                               <td className="p-2 border-r border-slate-300 text-center font-extrabold text-indigo-900">{r.kelas}</td>
@@ -1239,7 +1239,7 @@ export const FormalReportPrintModal: React.FC<FormalReportPrintModalProps> = ({
                             <td className="p-2 border-r border-slate-300 font-mono text-[10px]">{r.tarikh}</td>
                             <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-bold">{r.masa}</td>
                             <td className="p-2 border-r border-slate-300 font-mono text-center text-[10px] font-semibold text-slate-700">
-                              {formatSlotBadgeLabel(r.slotId)}
+                              {formatSlotBadgeLabel(r.slotId, r.kelas)}
                             </td>
                             <td className="p-2 border-r border-slate-300 font-bold text-slate-900">{r.guru}</td>
                             <td className="p-2 border-r border-slate-300 text-center font-extrabold text-slate-800">{r.kelas}</td>

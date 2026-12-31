@@ -720,7 +720,7 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
                       <span className="flex items-center gap-1 font-mono font-bold text-slate-600"><Clock className="w-3 h-3" /> {rec.masa}</span>
                       <span>•</span>
                       <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono font-bold">
-                        {formatSlotBadgeLabel(rec.slotId)}
+                        {formatSlotBadgeLabel(rec.slotId, rec.kelas)}
                       </span>
                     </div>
                   </div>
