@@ -438,12 +438,12 @@ export const ScanQrView: React.FC<ScanQrViewProps> = ({
                   <>{timingEval.reasonNote} &bull; Zon rasmi {timingEval.activeSlot.id}: <strong>{timingEval.windowDisplay}</strong></>
                 ) : timingEval.isWednesday ? (
                   timingEval.isKokumWindow ? (
-                    <>Sukan &amp; Permainan (07:00–08:00 PG · <strong>Semua Guru Bertugas</strong>) &bull; Imbasan PdP W1 dibuka <strong>08:00 PG</strong></>
+                    <>Thn 3–6: Sukan &amp; Permainan (07:00–08:00 PG · PdP W1 mula <strong>08:00</strong>) &bull; Thn 1 &amp; 2: PdP biasa (S1 <strong>07:00</strong>, S2 <strong>07:30</strong>)</>
                   ) : (
-                    <>Zon Tepat Masa (±{toleransiMinit} min): <strong>{timingEval.windowDisplay}</strong> &bull; Rabu: Kokum 07:00–08:00, PdP 08:00–13:20</>
+                    <>Zon Tepat Masa (±{toleransiMinit} min): <strong>{timingEval.windowDisplay}</strong> &bull; Thn 1 selepas rehat mula <strong>10:05</strong> &bull; Thn 3–6 PdP hingga <strong>13:20</strong></>
                   )
                 ) : (
-                  <>Zon Tepat Masa (±{toleransiMinit} min): <strong>{timingEval.windowDisplay}</strong> &bull; Sesi 7:00 PG dibuka <strong>06:55 – 07:{String(toleransiMinit).padStart(2, '0')}</strong></>
+                  <>Zon Tepat Masa (±{toleransiMinit} min): <strong>{timingEval.windowDisplay}</strong> &bull; Thn 1 selepas rehat mula <strong>10:05</strong> (S6) &bull; Thn 2–6 mula <strong>09:50</strong></>
                 )}
               </div>
             </div>

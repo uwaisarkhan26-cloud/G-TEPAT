@@ -23,6 +23,7 @@ import { StorageService, stripTeacherTitle } from './services/storageService';
 import { INITIAL_USERS, SUKAN_RABU_QR_CONFIG, STUDENTS_SCHEMA_VERSION, TIMETABLE_SCHEMA_VERSION, isSukanRabuTarget } from './data/initialData';
 import { evaluateScanTiming, getLocalDateString, getLocalTimeString, getSlotWindows } from './utils/attendanceTiming';
 import { resolveClassFromQrPayload } from './utils/qrClassMatcher';
+import { findActiveReliefForScan } from './utils/reliefMatcher';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { ToastContainer, ToastMessage } from './components/Toast';
@@ -693,7 +694,13 @@ export default function App() {
     }
 
     const toleranceMins = settings?.toleransi_lewat_minit || 5;
-    const timing = evaluateScanTiming(now, toleranceMins, 5);
+    const isSukanTarget = isSukanRabuTarget(className);
+    const activeClasses = classes.length > 0 ? classes : StorageService.getClasses();
+    const classResolution = !isSukanTarget ? resolveClassFromQrPayload(className, activeClasses) : null;
+    const resolvedClassName = classResolution?.matched && classResolution.className
+      ? classResolution.className
+      : className.trim().toUpperCase();
+    const timing = evaluateScanTiming(now, toleranceMins, 5, isSukanTarget ? undefined : resolvedClassName);
     const activeSlotId = timing.activeSlot.id;
     const isAdm = currentSession.role === 'admin' || currentSession.role === 'pentadbir' || currentSession.role === 'penyelaras';
 
@@ -768,12 +775,7 @@ export default function App() {
       return;
     }
 
-    // Normalize scanned class name strictly against official classes list
-    const activeClasses = classes.length > 0 ? classes : StorageService.getClasses();
-    const classResolution = resolveClassFromQrPayload(className, activeClasses);
-    const resolvedClassName = classResolution.matched && classResolution.className
-      ? classResolution.className
-      : className.trim().toUpperCase();
+    // resolvedClassName already normalized strictly against official classes list above
 
     // Match timetable slot accurately using normalized day, slot, class, and teacher names
     const activeTimetable = timetable.length > 0 ? timetable : StorageService.getTimetable();
@@ -807,24 +809,49 @@ export default function App() {
       activeTimetable.find(t => t.hari === currentDay && isSameClass(t.kelas)) ||
       activeTimetable.find(t => isSameClass(t.kelas));
 
+    const activeUsers = users.length > 0 ? users : StorageService.getUsers();
+    const reliefState = StorageService.getReliefState();
+    const reliefMatch = !timing.isOutsideSchoolHours && matching
+      ? findActiveReliefForScan({
+          hari: currentDay,
+          kelas: resolvedClassName,
+          slotId: activeSlotId,
+          scannedTeacherName: currentSession.nama,
+          matchingSlot: matching,
+          timetable: activeTimetable,
+          users: activeUsers,
+          classes: activeClasses,
+          reliefState
+        })
+      : null;
+
     // Detect if this teacher is scheduled in another class OR scanning a class assigned to another teacher
     const teacherScheduledSlotNow = activeTimetable.find(
       t => t.hari === currentDay && isSameSlot(t.slotId) && isSameTeacher(t.guru) && !isSameClass(t.kelas)
     );
+    const isMatchedReliefScan = Boolean(reliefMatch?.isMatchedRelief);
+    const isUnmatchedReliefScan = Boolean(reliefMatch?.isAnyReliefSlot && !reliefMatch.isMatchedRelief);
     const isOtherTeacherScheduledHere =
       !timing.isOutsideSchoolHours &&
+      !isMatchedReliefScan &&
+      !isUnmatchedReliefScan &&
       Boolean(matching) &&
       !isSameTeacher(matching?.guru) &&
       currentSession.role === 'guru';
-    const slotMismatchNote = isOtherTeacherScheduledHere && matching
+    const reliefNote = isMatchedReliefScan && reliefMatch
+      ? ` • [i-RELIEF] Guru Ganti menggantikan ${reliefMatch.originalTeacher} (${reliefMatch.reason})`
+      : isUnmatchedReliefScan && reliefMatch
+        ? ` • [i-RELIEF: Semakan] Guru asal ${reliefMatch.originalTeacher} (${reliefMatch.reason}) tidak hadir; guru ganti sistem ialah ${reliefMatch.assignedTeacher}`
+        : '';
+    const slotMismatchNote = reliefNote || (isOtherTeacherScheduledHere && matching
       ? teacherScheduledSlotNow
         ? ` • Semakan Jadual: Guru dijadualkan di ${teacherScheduledSlotNow.kelas} (${resolveSubjectLabel(teacherScheduledSlotNow.subjek)}); kelas ini dijadualkan kepada ${matching.guru}`
         : ` • Semakan Jadual: Slot ${activeSlotId} ${resolvedClassName} dijadualkan kepada ${matching.guru} (semak jika tugasan i-Relief)`
-      : '';
+      : '');
 
     const subjekName = matching ? resolveSubjectLabel(matching.subjek) : 'PdP Utama';
     const slotId = timing.isOutsideSchoolHours && matching ? matching.slotId : activeSlotId;
-    const allSlotWindows = getSlotWindows(toleranceMins, 5);
+    const allSlotWindows = getSlotWindows(toleranceMins, 5, resolvedClassName);
     const resolvedSlotWindow = allSlotWindows.find((w) => w.id === slotId) || timing.activeSlot;
     const masaLabel = resolvedSlotWindow.code || matching?.masa || '07:00-07:30';
     const scanTimeStr = getLocalTimeString(now);
@@ -864,7 +891,17 @@ export default function App() {
       });
     }, 350);
 
-    if (isOtherTeacherScheduledHere && matching) {
+    if (isMatchedReliefScan && reliefMatch) {
+      showToast(
+        `Kehadiran i-RELIEF ${resolvedClassName} (${subjekName}) menggantikan ${reliefMatch.originalTeacher} berjaya direkodkan (${timing.status})!`,
+        timing.status === 'TEPAT MASA' ? 'success' : 'warning'
+      );
+    } else if (isUnmatchedReliefScan && reliefMatch) {
+      showToast(
+        `Direkodkan sebagai i-RELIEF ${resolvedClassName} (${subjekName}). Nota: Guru ganti sistem bagi ${reliefMatch.originalTeacher} ialah ${reliefMatch.assignedTeacher}.`,
+        'warning'
+      );
+    } else if (isOtherTeacherScheduledHere && matching) {
       showToast(
         teacherScheduledSlotNow
           ? `Direkodkan di ${resolvedClassName} (${subjekName}). Nota: Jadual ${slotId} anda di ${teacherScheduledSlotNow.kelas}, kelas ini milik ${matching.guru}.`

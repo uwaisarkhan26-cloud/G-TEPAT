@@ -13,7 +13,6 @@ import {
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { User, TimetableSlot, ClassItem, SystemSettings } from '../types';
-import { INITIAL_SLOTS } from '../data/initialData';
 import { SchoolLogo } from './SchoolLogo';
 import { StorageService } from '../services/storageService';
 import { SignatureManagerModal } from './SignatureManagerModal';
@@ -23,37 +22,15 @@ import {
   getSignaturesConfig,
   resolveSignatureSrc
 } from '../utils/signatureStorage';
-
-const SLOT_META_MAP = new Map<string, { index: number; code: string }>();
-INITIAL_SLOTS.forEach((s, idx) => {
-  SLOT_META_MAP.set(s.id, { index: idx, code: s.code });
-});
-
-const getSlotKey = (slot: TimetableSlot): string =>
-  `${slot.kelas}_${slot.slotId || slot.masa}`;
-
-const getSlotSortOrder = (slot: TimetableSlot): number => {
-  const meta = SLOT_META_MAP.get(slot.slotId);
-  if (meta) return meta.index;
-  return 999;
-};
-
-const getSlotDisplayMasa = (slot: TimetableSlot): string => {
-  const meta = SLOT_META_MAP.get(slot.slotId);
-  if (meta) return `${slot.slotId} (${meta.code})`;
-  return slot.masa || slot.slotId;
-};
-
-const getSlotDisplayMasaPlain = (slot: TimetableSlot): string => {
-  const meta = SLOT_META_MAP.get(slot.slotId);
-  if (meta) return meta.code;
-  return slot.masa || slot.slotId;
-};
-
-interface ReliefAssignmentEntry {
-  teacher: string;
-  isRepeated: boolean;
-}
+import {
+  buildWeeklyReliefPlan,
+  getReliefSlotKey as getSlotKey,
+  getReliefSlotSortOrder as getSlotSortOrder,
+  getReliefSlotDisplayMasa as getSlotDisplayMasa,
+  getReliefSlotDisplayMasaPlain as getSlotDisplayMasaPlain,
+  isGuruBesar,
+  ReliefAssignmentEntry
+} from '../utils/reliefMatcher';
 
 interface ReliefViewProps {
   timetable: TimetableSlot[];
@@ -62,19 +39,6 @@ interface ReliefViewProps {
   settings?: SystemSettings;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
 }
-
-const isGuruBesar = (user: User): boolean => {
-  const upperName = (user.nama || '').toUpperCase();
-  return user.role === 'admin' || upperName.includes('MOHD ZAHARI') || upperName.includes('ZAHARI BIN TIBIN');
-};
-
-const WEEKDAYS: Array<'Isnin' | 'Selasa' | 'Rabu' | 'Khamis' | 'Jumaat'> = [
-  'Isnin',
-  'Selasa',
-  'Rabu',
-  'Khamis',
-  'Jumaat'
-];
 
 const RELIEF_REASON_OPTIONS = [
   'Cuti Rehat Khas',
@@ -159,18 +123,6 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
     };
   }, []);
 
-  const getClassTahap = (kelasName: string): 1 | 2 => {
-    const normalized = (kelasName || '').trim().toUpperCase();
-    const matchedClass = classes.find(c => (c.nama || '').trim().toUpperCase() === normalized);
-    if (matchedClass && typeof matchedClass.darjah === 'number') {
-      return matchedClass.darjah >= 4 ? 2 : 1;
-    }
-    if (normalized.startsWith('4') || normalized.startsWith('5') || normalized.startsWith('6')) {
-      return 2;
-    }
-    return 1;
-  };
-
   const daySlots = useMemo(() => {
     return timetable.filter(t => t.hari === selectedDay);
   }, [timetable, selectedDay]);
@@ -252,182 +204,10 @@ export const ReliefView: React.FC<ReliefViewProps> = ({
   // - Elak guru ganti yang sama bagi slot berasingan dalam kelas & subjek yang sama (cth. Tasmik 2 slot → 2 guru berbeza)
   // - Utamakan guru bebas paling kurang tugas hari tersebut dahulu, elak berturutan jika ada pilihan lain, kemudian beban mingguan
   // - GURU BESAR (MOHD ZAHARI BIN TIBIN): HANYA 1 SLOT TAHAP 1 (THN 1-3) + 1 SLOT TAHAP 2 (THN 4-6) = 2 SLOT SEMINGGU
-  const weeklyReliefPlan = useMemo(() => {
-    const assignmentsByDayKey: Record<string, ReliefAssignmentEntry> = {};
-    const gbTeacherNames = new Set(users.filter(isGuruBesar).map(u => u.nama));
-    const availableTeachers = users
-      .filter(u => !absentTeachers[u.nama])
-      .map(u => u.nama);
-    const regularTeachers = availableTeachers.filter(t => !gbTeacherNames.has(t));
-
-    // Count total unique 30-minute slots across Isnin-Jumaat
-    const uniqueSessionTracker = new Set<string>();
-    timetable.forEach(s => {
-      uniqueSessionTracker.add(`${s.hari}_${getSlotKey(s)}`);
-    });
-    const totalWeeklySessions = uniqueSessionTracker.size;
-
-    if (availableTeachers.length === 0) {
-      return {
-        assignmentsByDayKey,
-        gbTahap1Count: 0,
-        gbTahap2Count: 0,
-        totalWeeklySessions
-      };
-    }
-
-    const reliefWorkloadCount: Record<string, number> = {};
-    availableTeachers.forEach(t => {
-      reliefWorkloadCount[t] = 0;
-    });
-
-    let gbTahap1Count = 0;
-    let gbTahap2Count = 0;
-
-    const isEligibleByGbCap = (tName: string, tahap: 1 | 2) => {
-      if (!gbTeacherNames.has(tName)) return true;
-      return tahap === 1 ? gbTahap1Count < 1 : gbTahap2Count < 1;
-    };
-
-    WEEKDAYS.forEach(hari => {
-      const slotsForHari = timetable.filter(t => t.hari === hari);
-      if (slotsForHari.length === 0) return;
-
-      // Expand into unique 30-minute slots sorted chronologically
-      const slotMap = new Map<string, TimetableSlot>();
-      slotsForHari.forEach(slot => {
-        const key = getSlotKey(slot);
-        if (!slotMap.has(key)) {
-          slotMap.set(key, slot);
-        }
-      });
-
-      const orderedSlots = Array.from(slotMap.entries()).sort(([, a], [, b]) => {
-        const orderDiff = getSlotSortOrder(a) - getSlotSortOrder(b);
-        if (orderDiff !== 0) return orderDiff;
-        return (a.kelas || '').localeCompare(b.kelas || '');
-      });
-
-      const dailyReliefCount: Record<string, number> = {};
-      const lastAssignedSlotIndex: Record<string, number[]> = {};
-      const assignedBySlotId: Record<string, Set<string>> = {};
-      const assignedByClassToday: Record<string, Set<string>> = {};
-      const assignedByClassSubjectToday: Record<string, Set<string>> = {};
-
-      const sortCandidates = (pool: string[], currentOrder: number) =>
-        [...pool].sort((a, b) => {
-          const dayDiff = (dailyReliefCount[a] || 0) - (dailyReliefCount[b] || 0);
-          if (dayDiff !== 0) return dayDiff;
-
-          // Prefer teachers NOT assigned immediately adjacent slot (e.g., avoid S8 then S9 if tied)
-          const aAdj = (lastAssignedSlotIndex[a] || []).some(idx => Math.abs(idx - currentOrder) === 1) ? 1 : 0;
-          const bAdj = (lastAssignedSlotIndex[b] || []).some(idx => Math.abs(idx - currentOrder) === 1) ? 1 : 0;
-          if (aAdj !== bAdj) return aAdj - bAdj;
-
-          const weekDiff = (reliefWorkloadCount[a] || 0) - (reliefWorkloadCount[b] || 0);
-          if (weekDiff !== 0) return weekDiff;
-
-          return a.localeCompare(b);
-        });
-
-      orderedSlots.forEach(([uniqueKey, slot]) => {
-        const isTeacherAbsent = Boolean(slot.guru && absentTeachers[slot.guru]);
-        const isTeacherEmpty = !slot.guru || slot.guru.trim() === '';
-        if (!isTeacherAbsent && !isTeacherEmpty) return;
-
-        const tahap = getClassTahap(slot.kelas);
-        const currentOrder = getSlotSortOrder(slot);
-        const classKey = (slot.kelas || '').trim().toUpperCase();
-        const classSubjectKey = `${classKey}|${(slot.subjek || '').trim().toUpperCase()}`;
-
-        const busyTeachersThisSlot = new Set<string>();
-        // Teachers scheduled in another class during this exact 30-min slot
-        slotsForHari.forEach(other => {
-          if (
-            other.kelas !== slot.kelas &&
-            other.guru &&
-            ((slot.slotId && other.slotId === slot.slotId) || (!slot.slotId && other.masa === slot.masa))
-          ) {
-            busyTeachersThisSlot.add(other.guru);
-          }
-        });
-
-        // Teachers already assigned another i-Relief slot at this exact 30-min slot
-        const assignedThisPeriod = assignedBySlotId[slot.slotId];
-        if (assignedThisPeriod) {
-          assignedThisPeriod.forEach(t => busyTeachersThisSlot.add(t));
-        }
-
-        const freeTeachers = availableTeachers.filter(
-          tName => !busyTeachersThisSlot.has(tName) && isEligibleByGbCap(tName, tahap)
-        );
-
-        const usedInClass = assignedByClassToday[classKey] || new Set<string>();
-        const usedInClassSubject = assignedByClassSubjectToday[classSubjectKey] || new Set<string>();
-
-        let chosenTeacher = '';
-        let isRepeated = false;
-
-        if (freeTeachers.length > 0) {
-          // Tier 1: Never used in this class/subject today AND 0 relief slots today
-          const tier1 = freeTeachers.filter(
-            t => !usedInClass.has(t) && !usedInClassSubject.has(t) && (dailyReliefCount[t] || 0) === 0
-          );
-          // Tier 2: Never used in this class/subject today
-          const tier2 = freeTeachers.filter(t => !usedInClass.has(t) && !usedInClassSubject.has(t));
-          // Tier 3: Never used in this exact class+subject today (guarantees Tasmik Slot 1 != Slot 2)
-          const tier3 = freeTeachers.filter(t => !usedInClassSubject.has(t));
-
-          if (tier1.length > 0) {
-            chosenTeacher = sortCandidates(tier1, currentOrder)[0];
-          } else if (tier2.length > 0) {
-            chosenTeacher = sortCandidates(tier2, currentOrder)[0];
-          } else if (tier3.length > 0) {
-            chosenTeacher = sortCandidates(tier3, currentOrder)[0];
-          } else {
-            chosenTeacher = sortCandidates(freeTeachers, currentOrder)[0];
-            isRepeated = true;
-          }
-        } else {
-          // Ultimate fallback: all teachers are teaching or absent during this 30-min slot
-          const fallbackPool = regularTeachers.length > 0 ? regularTeachers : availableTeachers;
-          const notYetClassSubj = fallbackPool.filter(t => !usedInClassSubject.has(t));
-          chosenTeacher = sortCandidates(notYetClassSubj.length > 0 ? notYetClassSubj : fallbackPool, currentOrder)[0];
-          isRepeated = true;
-        }
-
-        if (chosenTeacher) {
-          assignmentsByDayKey[`${hari}_${uniqueKey}`] = { teacher: chosenTeacher, isRepeated };
-          dailyReliefCount[chosenTeacher] = (dailyReliefCount[chosenTeacher] || 0) + 1;
-          reliefWorkloadCount[chosenTeacher] = (reliefWorkloadCount[chosenTeacher] || 0) + 1;
-          if (!lastAssignedSlotIndex[chosenTeacher]) lastAssignedSlotIndex[chosenTeacher] = [];
-          lastAssignedSlotIndex[chosenTeacher].push(currentOrder);
-          if (slot.slotId) {
-            if (!assignedBySlotId[slot.slotId]) assignedBySlotId[slot.slotId] = new Set<string>();
-            assignedBySlotId[slot.slotId].add(chosenTeacher);
-          }
-          if (!assignedByClassToday[classKey]) assignedByClassToday[classKey] = new Set<string>();
-          assignedByClassToday[classKey].add(chosenTeacher);
-          if (!assignedByClassSubjectToday[classSubjectKey]) {
-            assignedByClassSubjectToday[classSubjectKey] = new Set<string>();
-          }
-          assignedByClassSubjectToday[classSubjectKey].add(chosenTeacher);
-
-          if (gbTeacherNames.has(chosenTeacher)) {
-            if (tahap === 1) gbTahap1Count += 1;
-            else gbTahap2Count += 1;
-          }
-        }
-      });
-    });
-
-    return {
-      assignmentsByDayKey,
-      gbTahap1Count,
-      gbTahap2Count,
-      totalWeeklySessions
-    };
-  }, [timetable, users, classes, absentTeachers]);
+  const weeklyReliefPlan = useMemo(
+    () => buildWeeklyReliefPlan(timetable, users, classes, absentTeachers),
+    [timetable, users, classes, absentTeachers]
+  );
 
   const reliefAssignments = useMemo(() => {
     const dayAssignments: Record<string, ReliefAssignmentEntry> = {};

@@ -306,7 +306,7 @@ export const SukanView: React.FC<SukanViewProps> = ({
                 <th style="width:16%;">Masa</th>
                 <th style="width:27%;">Mata Pelajaran</th>
                 <th style="width:23%;">Guru Mata Pelajaran</th>
-                <th style="width:20%;">Selari / Pemulihan / Lokasi</th>
+                <th style="width:20%;">Lokasi / Catatan</th>
               </tr>
             </thead>
             <tbody>${rows}</tbody>
@@ -706,7 +706,7 @@ export const SukanView: React.FC<SukanViewProps> = ({
                 <th className="p-4">Masa PdP</th>
                 <th className="p-4">Mata Pelajaran</th>
                 <th className="p-4">Guru Mata Pelajaran</th>
-                <th className="p-4">Selari / Pemulihan / Catatan</th>
+                <th className="p-4">Lokasi / Catatan</th>
                 {isEditing && <th className="p-4 text-center">Tindakan</th>}
               </tr>
             </thead>
