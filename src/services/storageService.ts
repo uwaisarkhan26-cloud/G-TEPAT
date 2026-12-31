@@ -127,11 +127,12 @@ export const StorageService = {
     if (!localStorage.getItem(KEYS.CLASSES)) {
       localStorage.setItem(KEYS.CLASSES, JSON.stringify(INITIAL_CLASSES));
     }
-    // Auto-purge jadual induk lama (Sesi 2026) & muatkan Jadual Waktu Induk Sesi 2027
+    // Auto-purge jadual induk lama & sukan Rabu lama apabila versi jadual dikemas kini
     const TIMETABLE_MIGRATION_KEY = `gtepat_timetable_migrated_${TIMETABLE_SCHEMA_VERSION}`;
     if (!localStorage.getItem(TIMETABLE_MIGRATION_KEY)) {
       localStorage.removeItem(KEYS.TIMETABLE);
       localStorage.removeItem(KEYS.SUBJECTS);
+      localStorage.removeItem(KEYS.SUKAN_SCHEDULE);
       localStorage.setItem(KEYS.TIMETABLE, JSON.stringify(INITIAL_TIMETABLE));
       localStorage.setItem(KEYS.SUBJECTS, JSON.stringify(INITIAL_SUBJECTS));
       try {

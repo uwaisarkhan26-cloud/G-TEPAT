@@ -1,6 +1,6 @@
 import { User, ClassItem, SubjectItem, TimeSlot, TimetableSlot, AttendanceRecord, SystemSettings, Student } from '../types';
 
-export const TIMETABLE_SCHEMA_VERSION = 'SKK_2027_INDUK_SIRI_1_V6';
+export const TIMETABLE_SCHEMA_VERSION = 'SKK_2027_INDUK_SIRI_1_V7';
 export const STUDENTS_SCHEMA_VERSION = 'SKK_2027_STUDENTS_PDF_V1';
 export const ADMIN_SECURITY_PASSCODE = '#2027';
 export const ACCEPTED_SECURITY_PASSCODES = ['#2027', 'SKK2027', '2027', 'GTEPAT2027', 'ADMIN2027', 'KEPAWA2027'];
@@ -196,10 +196,10 @@ export interface MasterScheduleItem {
   isCoreItem?: boolean;
 }
 
-// JADUAL WAKTU INDUK LENGKAP SK KEPAWA SIRI 1/2027 (MENGIKUT DOKUMEN RASMI TERKINI #6 & SUKAN RABU #2)
+// JADUAL WAKTU INDUK LENGKAP SK KEPAWA SIRI 1/2027 (Sumber: Jadual Induk Siri 1/2027 & Jadual Sukan Tahun 3–6)
 export const OFFICIAL_MASTER_SCHEDULE: MasterScheduleItem[] = [
   // =========================================================
-  // HARI ISNIN (Tahap 1: 7.00-11.50 | Tahap 2: 7.00-12.50)
+  // HARI ISNIN (T1: Balik 12.05 · T2-3: 11.50 · T4-6: 12.50)
   // =========================================================
   // Slot 1 (07:00-07:30)
   { id: 's1_isnin_1j_01', hari: 'Isnin', masa: '07:00-07:30', kelas: '1 JINGGA', subjek: 'Perhimpunan Rasmi', subjekKod: 'PERHIMPUNAN', guru: 'Semua Guru', slotIds: ['S1'] },
@@ -209,256 +209,263 @@ export const OFFICIAL_MASTER_SCHEDULE: MasterScheduleItem[] = [
   { id: 's1_isnin_5k_01', hari: 'Isnin', masa: '07:00-07:30', kelas: '5 KUNING', subjek: 'Perhimpunan Rasmi', subjekKod: 'PERHIMPUNAN', guru: 'Semua Guru', slotIds: ['S1'] },
   { id: 's1_isnin_6m_01', hari: 'Isnin', masa: '07:00-07:30', kelas: '6 MERAH', subjek: 'Perhimpunan Rasmi', subjekKod: 'PERHIMPUNAN', guru: 'Semua Guru', slotIds: ['S1'] },
 
-  // 1 JINGGA - Isnin (7.00 - 11.50)
+  // 1 JINGGA - Isnin (Pembentukan Karakter 9.30-9.45 · Rehat 9.45-10.05 · Balik 12.05)
   { id: 's1_isnin_1j_02', hari: 'Isnin', masa: '07:30-08:00', kelas: '1 JINGGA', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S2'] },
-  { id: 's1_isnin_1j_03', hari: 'Isnin', masa: '08:00-08:30', kelas: '1 JINGGA', subjek: 'Alam & Manusia', subjekKod: 'AM', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S3'] },
+  { id: 's1_isnin_1j_03', hari: 'Isnin', masa: '08:00-08:30', kelas: '1 JINGGA', subjek: 'Alam & Manusia (+AM: RNM)', subjekKod: 'AM', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S3'] },
   { id: 's1_isnin_1j_04', hari: 'Isnin', masa: '08:30-09:30', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S4', 'S5'] },
-  { id: 's1_isnin_1j_05', hari: 'Isnin', masa: '09:50-10:50', kelas: '1 JINGGA', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S6', 'S7'] },
-  { id: 's1_isnin_1j_06', hari: 'Isnin', masa: '10:50-11:50', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S8', 'S9'] },
+  { id: 's1_isnin_1j_05', hari: 'Isnin', masa: '10:05-11:05', kelas: '1 JINGGA', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S6', 'S7'] },
+  { id: 's1_isnin_1j_06', hari: 'Isnin', masa: '11:05-12:05', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S8', 'S9'] },
 
   // 2 BIRU - Isnin (7.00 - 11.50)
-  { id: 's1_isnin_2b_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S2', 'S3'] },
-  { id: 's1_isnin_2b_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '2 BIRU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S4', 'S5'] },
-  { id: 's1_isnin_2b_04', hari: 'Isnin', masa: '09:50-10:50', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S6', 'S7'] },
-  { id: 's1_isnin_2b_05', hari: 'Isnin', masa: '10:50-11:50', kelas: '2 BIRU', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S8', 'S9'] },
+  { id: 's1_isnin_2b_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S2', 'S3'] },
+  { id: 's1_isnin_2b_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '2 BIRU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S4', 'S5'] },
+  { id: 's1_isnin_2b_04', hari: 'Isnin', masa: '09:50-10:50', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S6', 'S7'] },
+  { id: 's1_isnin_2b_05', hari: 'Isnin', masa: '10:50-11:50', kelas: '2 BIRU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S8', 'S9'] },
 
   // 3 UNGU - Isnin (7.00 - 11.50)
-  { id: 's1_isnin_3u_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '3 UNGU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S2', 'S3'] },
-  { id: 's1_isnin_3u_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S4', 'S5'] },
-  { id: 's1_isnin_3u_04', hari: 'Isnin', masa: '09:50-10:50', kelas: '3 UNGU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S6', 'S7'] },
-  { id: 's1_isnin_3u_05', hari: 'Isnin', masa: '10:50-11:50', kelas: '3 UNGU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S8', 'S9'] },
+  { id: 's1_isnin_3u_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '3 UNGU', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S2', 'S3'] },
+  { id: 's1_isnin_3u_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '3 UNGU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S4', 'S5'] },
+  { id: 's1_isnin_3u_04', hari: 'Isnin', masa: '09:50-10:50', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S6', 'S7'] },
+  { id: 's1_isnin_3u_05', hari: 'Isnin', masa: '10:50-11:20', kelas: '3 UNGU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S8'] },
+  { id: 's1_isnin_3u_06', hari: 'Isnin', masa: '11:20-11:50', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S9'] },
 
   // 4 HIJAU - Isnin (7.00 - 12.50)
-  { id: 's1_isnin_4h_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '4 HIJAU', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S2', 'S3'] },
-  { id: 's1_isnin_4h_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '4 HIJAU', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S4', 'S5'] },
+  { id: 's1_isnin_4h_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S2', 'S3'] },
+  { id: 's1_isnin_4h_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S4', 'S5'] },
   { id: 's1_isnin_4h_04', hari: 'Isnin', masa: '09:50-10:50', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S6', 'S7'] },
-  { id: 's1_isnin_4h_05', hari: 'Isnin', masa: '10:50-11:50', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S8', 'S9'] },
-  { id: 's1_isnin_4h_06', hari: 'Isnin', masa: '11:50-12:20', kelas: '4 HIJAU', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S10'] },
-  { id: 's1_isnin_4h_07', hari: 'Isnin', masa: '12:20-12:50', kelas: '4 HIJAU', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S11'] },
+  { id: 's1_isnin_4h_05', hari: 'Isnin', masa: '10:50-11:50', kelas: '4 HIJAU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S8', 'S9'] },
+  { id: 's1_isnin_4h_06', hari: 'Isnin', masa: '11:50-12:50', kelas: '4 HIJAU', subjek: 'Sains', subjekKod: 'SN', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S10', 'S11'] },
 
   // 5 KUNING - Isnin (7.00 - 12.50)
-  { id: 's1_isnin_5k_02', hari: 'Isnin', masa: '07:30-08:00', kelas: '5 KUNING', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S2'] },
-  { id: 's1_isnin_5k_03', hari: 'Isnin', masa: '08:00-09:00', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S3', 'S4'] },
-  { id: 's1_isnin_5k_04', hari: 'Isnin', masa: '09:00-09:30', kelas: '5 KUNING', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S5'] },
-  { id: 's1_isnin_5k_05', hari: 'Isnin', masa: '09:50-10:20', kelas: '5 KUNING', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S6'] },
-  { id: 's1_isnin_5k_06', hari: 'Isnin', masa: '10:20-11:20', kelas: '5 KUNING', subjek: 'Sejarah', subjekKod: 'SEJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S7', 'S8'] },
-  { id: 's1_isnin_5k_07', hari: 'Isnin', masa: '11:20-12:20', kelas: '5 KUNING', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S9', 'S10'] },
-  { id: 's1_isnin_5k_08', hari: 'Isnin', masa: '12:20-12:50', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S11'] },
+  { id: 's1_isnin_5k_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S2', 'S3'] },
+  { id: 's1_isnin_5k_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '5 KUNING', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S4', 'S5'] },
+  { id: 's1_isnin_5k_04', hari: 'Isnin', masa: '09:50-10:20', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S6'] },
+  { id: 's1_isnin_5k_05', hari: 'Isnin', masa: '10:20-11:20', kelas: '5 KUNING', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S7', 'S8'] },
+  { id: 's1_isnin_5k_06', hari: 'Isnin', masa: '11:20-12:20', kelas: '5 KUNING', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S9', 'S10'] },
+  { id: 's1_isnin_5k_07', hari: 'Isnin', masa: '12:20-12:50', kelas: '5 KUNING', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S11'] },
 
   // 6 MERAH - Isnin (7.00 - 12.50)
-  { id: 's1_isnin_6m_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '6 MERAH', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S2', 'S3'] },
-  { id: 's1_isnin_6m_03', hari: 'Isnin', masa: '08:30-09:30', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S4', 'S5'] },
-  { id: 's1_isnin_6m_04', hari: 'Isnin', masa: '09:50-10:50', kelas: '6 MERAH', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S6', 'S7'] },
-  { id: 's1_isnin_6m_05', hari: 'Isnin', masa: '10:50-11:50', kelas: '6 MERAH', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S8', 'S9'] },
-  { id: 's1_isnin_6m_06', hari: 'Isnin', masa: '11:50-12:50', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S10', 'S11'] },
+  { id: 's1_isnin_6m_02', hari: 'Isnin', masa: '07:30-08:30', kelas: '6 MERAH', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S2', 'S3'] },
+  { id: 's1_isnin_6m_03', hari: 'Isnin', masa: '08:30-09:00', kelas: '6 MERAH', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S4'] },
+  { id: 's1_isnin_6m_04', hari: 'Isnin', masa: '09:00-09:30', kelas: '6 MERAH', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S5'] },
+  { id: 's1_isnin_6m_05', hari: 'Isnin', masa: '09:50-10:20', kelas: '6 MERAH', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S6'] },
+  { id: 's1_isnin_6m_06', hari: 'Isnin', masa: '10:20-11:20', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S7', 'S8'] },
+  { id: 's1_isnin_6m_07', hari: 'Isnin', masa: '11:20-12:20', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S9', 'S10'] },
+  { id: 's1_isnin_6m_08', hari: 'Isnin', masa: '12:20-12:50', kelas: '6 MERAH', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S11'] },
 
   // =========================================================
-  // HARI SELASA (Tahun 1: 7.00-11.50 | Tahun 2-6: 7.00-12.20)
+  // HARI SELASA (T1: Balik 12.05 · T2-6: Balik 12.20)
   // =========================================================
-  // 1 JINGGA - Selasa (7.00 - 11.50)
+  // 1 JINGGA - Selasa (Pembentukan Karakter 9.30-9.45 · Rehat 9.45-10.05 · Balik 12.05)
   { id: 's1_selasa_1j_01', hari: 'Selasa', masa: '07:00-07:30', kelas: '1 JINGGA', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S1'] },
   { id: 's1_selasa_1j_02', hari: 'Selasa', masa: '07:30-08:30', kelas: '1 JINGGA', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S2', 'S3'] },
   { id: 's1_selasa_1j_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '1 JINGGA', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S4', 'S5'] },
-  { id: 's1_selasa_1j_04', hari: 'Selasa', masa: '09:50-10:50', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S6', 'S7'] },
-  { id: 's1_selasa_1j_05', hari: 'Selasa', masa: '10:50-11:50', kelas: '1 JINGGA', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S8', 'S9'] },
+  { id: 's1_selasa_1j_04', hari: 'Selasa', masa: '10:05-11:05', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S6', 'S7'] },
+  { id: 's1_selasa_1j_05', hari: 'Selasa', masa: '11:05-12:05', kelas: '1 JINGGA', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S8', 'S9'] },
 
   // 2 BIRU - Selasa (7.00 - 12.20)
-  { id: 's1_selasa_2b_01', hari: 'Selasa', masa: '07:00-08:00', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S1', 'S2'] },
-  { id: 's1_selasa_2b_02', hari: 'Selasa', masa: '08:00-09:00', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S3', 'S4'] },
-  { id: 's1_selasa_2b_03', hari: 'Selasa', masa: '09:00-09:30', kelas: '2 BIRU', subjek: 'Pendidikan Jasmani & Kesihatan', subjekKod: 'PJPK', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S5'] },
-  { id: 's1_selasa_2b_04', hari: 'Selasa', masa: '09:50-10:20', kelas: '2 BIRU', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S6'] },
+  { id: 's1_selasa_2b_01', hari: 'Selasa', masa: '07:00-07:30', kelas: '2 BIRU', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S1'] },
+  { id: 's1_selasa_2b_02', hari: 'Selasa', masa: '07:30-08:30', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S2', 'S3'] },
+  { id: 's1_selasa_2b_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S4', 'S5'] },
+  { id: 's1_selasa_2b_04', hari: 'Selasa', masa: '09:50-10:20', kelas: '2 BIRU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S6'] },
   { id: 's1_selasa_2b_05', hari: 'Selasa', masa: '10:20-11:20', kelas: '2 BIRU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S7', 'S8'] },
   { id: 's1_selasa_2b_06', hari: 'Selasa', masa: '11:20-12:20', kelas: '2 BIRU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S9', 'S10'] },
 
   // 3 UNGU - Selasa (7.00 - 12.20)
-  { id: 's1_selasa_3u_01', hari: 'Selasa', masa: '07:00-07:30', kelas: '3 UNGU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S1'] },
-  { id: 's1_selasa_3u_02', hari: 'Selasa', masa: '07:30-08:30', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S2', 'S3'] },
-  { id: 's1_selasa_3u_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '3 UNGU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S4', 'S5'] },
-  { id: 's1_selasa_3u_04', hari: 'Selasa', masa: '09:50-10:50', kelas: '3 UNGU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S6', 'S7'] },
+  { id: 's1_selasa_3u_01', hari: 'Selasa', masa: '07:00-08:00', kelas: '3 UNGU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S1', 'S2'] },
+  { id: 's1_selasa_3u_02', hari: 'Selasa', masa: '08:00-09:00', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S3', 'S4'] },
+  { id: 's1_selasa_3u_03', hari: 'Selasa', masa: '09:00-09:30', kelas: '3 UNGU', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S5'] },
+  { id: 's1_selasa_3u_04', hari: 'Selasa', masa: '09:50-10:50', kelas: '3 UNGU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S6', 'S7'] },
   { id: 's1_selasa_3u_05', hari: 'Selasa', masa: '10:50-11:50', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S8', 'S9'] },
-  { id: 's1_selasa_3u_06', hari: 'Selasa', masa: '11:50-12:20', kelas: '3 UNGU', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S10'] },
+  { id: 's1_selasa_3u_06', hari: 'Selasa', masa: '11:50-12:20', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S10'] },
 
   // 4 HIJAU - Selasa (7.00 - 12.20)
-  { id: 's1_selasa_4h_01', hari: 'Selasa', masa: '07:00-08:00', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S1', 'S2'] },
-  { id: 's1_selasa_4h_02', hari: 'Selasa', masa: '08:00-08:30', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S3'] },
-  { id: 's1_selasa_4h_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '4 HIJAU', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S4', 'S5'] },
-  { id: 's1_selasa_4h_04', hari: 'Selasa', masa: '09:50-10:20', kelas: '4 HIJAU', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S6'] },
-  { id: 's1_selasa_4h_05', hari: 'Selasa', masa: '10:20-11:20', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S7', 'S8'] },
-  { id: 's1_selasa_4h_06', hari: 'Selasa', masa: '11:20-12:20', kelas: '4 HIJAU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S9', 'S10'] },
+  { id: 's1_selasa_4h_01', hari: 'Selasa', masa: '07:00-07:30', kelas: '4 HIJAU', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S1'] },
+  { id: 's1_selasa_4h_02', hari: 'Selasa', masa: '07:30-08:30', kelas: '4 HIJAU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S2', 'S3'] },
+  { id: 's1_selasa_4h_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S4', 'S5'] },
+  { id: 's1_selasa_4h_04', hari: 'Selasa', masa: '09:50-10:50', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S6', 'S7'] },
+  { id: 's1_selasa_4h_05', hari: 'Selasa', masa: '10:50-11:50', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S8', 'S9'] },
+  { id: 's1_selasa_4h_06', hari: 'Selasa', masa: '11:50-12:20', kelas: '4 HIJAU', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S10'] },
 
   // 5 KUNING - Selasa (7.00 - 12.20)
-  { id: 's1_selasa_5k_01', hari: 'Selasa', masa: '07:00-08:00', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S1', 'S2'] },
-  { id: 's1_selasa_5k_02', hari: 'Selasa', masa: '08:00-08:30', kelas: '5 KUNING', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S3'] },
-  { id: 's1_selasa_5k_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S4', 'S5'] },
-  { id: 's1_selasa_5k_04', hari: 'Selasa', masa: '09:50-10:20', kelas: '5 KUNING', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S6'] },
-  { id: 's1_selasa_5k_05', hari: 'Selasa', masa: '10:20-11:20', kelas: '5 KUNING', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S7', 'S8'] },
-  { id: 's1_selasa_5k_06', hari: 'Selasa', masa: '11:20-12:20', kelas: '5 KUNING', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S9', 'S10'] },
+  { id: 's1_selasa_5k_01', hari: 'Selasa', masa: '07:00-08:00', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S1', 'S2'] },
+  { id: 's1_selasa_5k_02', hari: 'Selasa', masa: '08:00-09:00', kelas: '5 KUNING', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S3', 'S4'] },
+  { id: 's1_selasa_5k_03', hari: 'Selasa', masa: '09:00-09:30', kelas: '5 KUNING', subjek: 'Sejarah', subjekKod: 'SEJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S5'] },
+  { id: 's1_selasa_5k_04', hari: 'Selasa', masa: '09:50-10:50', kelas: '5 KUNING', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S6', 'S7'] },
+  { id: 's1_selasa_5k_05', hari: 'Selasa', masa: '10:50-11:20', kelas: '5 KUNING', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S8'] },
+  { id: 's1_selasa_5k_06', hari: 'Selasa', masa: '11:20-12:20', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S9', 'S10'] },
 
   // 6 MERAH - Selasa (7.00 - 12.20)
-  { id: 's1_selasa_6m_01', hari: 'Selasa', masa: '07:00-08:00', kelas: '6 MERAH', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S1', 'S2'] },
-  { id: 's1_selasa_6m_02', hari: 'Selasa', masa: '08:00-08:30', kelas: '6 MERAH', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S3'] },
-  { id: 's1_selasa_6m_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S4', 'S5'] },
+  { id: 's1_selasa_6m_01', hari: 'Selasa', masa: '07:00-07:30', kelas: '6 MERAH', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S1'] },
+  { id: 's1_selasa_6m_02', hari: 'Selasa', masa: '07:30-08:30', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S2', 'S3'] },
+  { id: 's1_selasa_6m_03', hari: 'Selasa', masa: '08:30-09:30', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S4', 'S5'] },
   { id: 's1_selasa_6m_04', hari: 'Selasa', masa: '09:50-10:50', kelas: '6 MERAH', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S6', 'S7'] },
-  { id: 's1_selasa_6m_05', hari: 'Selasa', masa: '10:50-11:50', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S8', 'S9'] },
-  { id: 's1_selasa_6m_06', hari: 'Selasa', masa: '11:50-12:20', kelas: '6 MERAH', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S10'] },
+  { id: 's1_selasa_6m_05', hari: 'Selasa', masa: '10:50-11:20', kelas: '6 MERAH', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S8'] },
+  { id: 's1_selasa_6m_06', hari: 'Selasa', masa: '11:20-12:20', kelas: '6 MERAH', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S9', 'S10'] },
 
   // =========================================================
-  // HARI RABU (Kokum 7.00-8.00 + Anjakan PdP W1-W10: Thn 1 8.00-12.50, Thn 2-6 8.00-13.20)
+  // HARI RABU
+  // T1 & T2: Jadual Induk Biasa (Tiada Sukan Rabu)
+  // T3 – T6: Kokum 7.00-8.00 + Anjakan PdP W1-W10 (8.00-13.20)
   // =========================================================
-  // Slot 1 & 2 (07:00-08:00): Unit Kokurikulum (Sukan & Permainan / Badan Beruniform)
-  { id: 's1_rabu_1j_00', hari: 'Rabu', masa: '07:00-08:00', kelas: '1 JINGGA', subjek: 'Unit Kokurikulum (Sukan & Permainan)', subjekKod: 'KOKO', guru: 'Semua Guru', slotIds: ['S1', 'S2'] },
-  { id: 's1_rabu_2b_00', hari: 'Rabu', masa: '07:00-08:00', kelas: '2 BIRU', subjek: 'Unit Kokurikulum (Sukan & Permainan)', subjekKod: 'KOKO', guru: 'Semua Guru', slotIds: ['S1', 'S2'] },
+  // 1 JINGGA - Rabu (Induk Biasa · Balik 12.05)
+  { id: 's1_rabu_1j_01', hari: 'Rabu', masa: '07:00-08:00', kelas: '1 JINGGA', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S1', 'S2'] },
+  { id: 's1_rabu_1j_02', hari: 'Rabu', masa: '08:00-09:00', kelas: '1 JINGGA', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S3', 'S4'] },
+  { id: 's1_rabu_1j_03', hari: 'Rabu', masa: '09:00-09:30', kelas: '1 JINGGA', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S5'] },
+  { id: 's1_rabu_1j_04', hari: 'Rabu', masa: '10:05-11:05', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S6', 'S7'] },
+  { id: 's1_rabu_1j_05', hari: 'Rabu', masa: '11:05-11:35', kelas: '1 JINGGA', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S8'] },
+  { id: 's1_rabu_1j_06', hari: 'Rabu', masa: '11:35-12:05', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S9'] },
+
+  // 2 BIRU - Rabu (Induk Biasa · Balik 12.20)
+  { id: 's1_rabu_2b_01', hari: 'Rabu', masa: '07:00-07:30', kelas: '2 BIRU', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S1'] },
+  { id: 's1_rabu_2b_02', hari: 'Rabu', masa: '07:30-08:30', kelas: '2 BIRU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S2', 'S3'] },
+  { id: 's1_rabu_2b_03', hari: 'Rabu', masa: '08:30-09:30', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S4', 'S5'] },
+  { id: 's1_rabu_2b_04', hari: 'Rabu', masa: '09:50-10:20', kelas: '2 BIRU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S6'] },
+  { id: 's1_rabu_2b_05', hari: 'Rabu', masa: '10:20-11:20', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S7', 'S8'] },
+  { id: 's1_rabu_2b_06', hari: 'Rabu', masa: '11:20-12:20', kelas: '2 BIRU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S9', 'S10'] },
+
+  // Unit Kokurikulum (Sukan & Permainan) — HANYA TAHUN 3, 4, 5 & 6 (07:00-08:00)
   { id: 's1_rabu_3u_00', hari: 'Rabu', masa: '07:00-08:00', kelas: '3 UNGU', subjek: 'Unit Kokurikulum (Sukan & Permainan)', subjekKod: 'KOKO', guru: 'Semua Guru', slotIds: ['S1', 'S2'] },
   { id: 's1_rabu_4h_00', hari: 'Rabu', masa: '07:00-08:00', kelas: '4 HIJAU', subjek: 'Unit Kokurikulum (Sukan & Permainan)', subjekKod: 'KOKO', guru: 'Semua Guru', slotIds: ['S1', 'S2'] },
   { id: 's1_rabu_5k_00', hari: 'Rabu', masa: '07:00-08:00', kelas: '5 KUNING', subjek: 'Unit Kokurikulum (Sukan & Permainan)', subjekKod: 'KOKO', guru: 'Semua Guru', slotIds: ['S1', 'S2'] },
   { id: 's1_rabu_6m_00', hari: 'Rabu', masa: '07:00-08:00', kelas: '6 MERAH', subjek: 'Unit Kokurikulum (Sukan & Permainan)', subjekKod: 'KOKO', guru: 'Semua Guru', slotIds: ['S1', 'S2'] },
 
-  // 1 JINGGA - Rabu (PdP mula 08:00 - 12:50)
-  { id: 's1_rabu_1j_01', hari: 'Rabu', masa: '08:00-09:00', kelas: '1 JINGGA', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S3', 'S4'] },
-  { id: 's1_rabu_1j_02', hari: 'Rabu', masa: '09:00-09:30', kelas: '1 JINGGA', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S5'] },
-  { id: 's1_rabu_1j_03', hari: 'Rabu', masa: '09:50-10:20', kelas: '1 JINGGA', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S6'] },
-  { id: 's1_rabu_1j_04', hari: 'Rabu', masa: '10:20-10:50', kelas: '1 JINGGA', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S7'] },
-  { id: 's1_rabu_1j_05', hari: 'Rabu', masa: '10:50-12:20', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S8', 'S9', 'S10'] },
-  { id: 's1_rabu_1j_06', hari: 'Rabu', masa: '12:20-12:50', kelas: '1 JINGGA', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S11'] },
+  // 3 UNGU - Rabu (Sukan & Permainan · PdP 08:00 - 13:20)
+  { id: 's1_rabu_3u_01', hari: 'Rabu', masa: '08:00-08:30', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S3'] },
+  { id: 's1_rabu_3u_02', hari: 'Rabu', masa: '08:30-09:00', kelas: '3 UNGU', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S4'] },
+  { id: 's1_rabu_3u_03', hari: 'Rabu', masa: '09:00-09:30', kelas: '3 UNGU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S5'] },
+  { id: 's1_rabu_3u_04', hari: 'Rabu', masa: '09:50-10:20', kelas: '3 UNGU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S6'] },
+  { id: 's1_rabu_3u_05', hari: 'Rabu', masa: '10:20-10:50', kelas: '3 UNGU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S7'] },
+  { id: 's1_rabu_3u_06', hari: 'Rabu', masa: '10:50-11:20', kelas: '3 UNGU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S8'] },
+  { id: 's1_rabu_3u_07', hari: 'Rabu', masa: '11:20-12:20', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S9', 'S10'] },
+  { id: 's1_rabu_3u_08', hari: 'Rabu', masa: '12:20-13:20', kelas: '3 UNGU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S11', 'S12'] },
 
-  // 2 BIRU - Rabu (PdP mula 08:00 - 13:20)
-  { id: 's1_rabu_2b_01', hari: 'Rabu', masa: '08:00-09:30', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S3', 'S4', 'S5'] },
-  { id: 's1_rabu_2b_02', hari: 'Rabu', masa: '09:50-10:50', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S6', 'S7'] },
-  { id: 's1_rabu_2b_03', hari: 'Rabu', masa: '10:50-11:50', kelas: '2 BIRU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S8', 'S9'] },
-  { id: 's1_rabu_2b_04', hari: 'Rabu', masa: '11:50-12:20', kelas: '2 BIRU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S10'] },
-  { id: 's1_rabu_2b_05', hari: 'Rabu', masa: '12:20-13:20', kelas: '2 BIRU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S11', 'S12'] },
+  // 4 HIJAU - Rabu (Sukan & Permainan · PdP 08:00 - 13:20)
+  { id: 's1_rabu_4h_01', hari: 'Rabu', masa: '08:00-09:00', kelas: '4 HIJAU', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S3', 'S4'] },
+  { id: 's1_rabu_4h_02', hari: 'Rabu', masa: '09:00-09:30', kelas: '4 HIJAU', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S5'] },
+  { id: 's1_rabu_4h_03', hari: 'Rabu', masa: '09:50-10:50', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S6', 'S7'] },
+  { id: 's1_rabu_4h_04', hari: 'Rabu', masa: '10:50-11:20', kelas: '4 HIJAU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S8'] },
+  { id: 's1_rabu_4h_05', hari: 'Rabu', masa: '11:20-12:20', kelas: '4 HIJAU', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S9', 'S10'] },
+  { id: 's1_rabu_4h_06', hari: 'Rabu', masa: '12:20-13:20', kelas: '4 HIJAU', subjek: 'Sains', subjekKod: 'SN', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S11', 'S12'] },
 
-  // 3 UNGU - Rabu (PdP mula 08:00 - 13:20)
-  { id: 's1_rabu_3u_01', hari: 'Rabu', masa: '08:00-09:00', kelas: '3 UNGU', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S3', 'S4'] },
-  { id: 's1_rabu_3u_02', hari: 'Rabu', masa: '09:00-09:30', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S5'] },
-  { id: 's1_rabu_3u_03', hari: 'Rabu', masa: '09:50-10:50', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S6', 'S7'] },
-  { id: 's1_rabu_3u_04', hari: 'Rabu', masa: '10:50-11:50', kelas: '3 UNGU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S8', 'S9'] },
-  { id: 's1_rabu_3u_05', hari: 'Rabu', masa: '11:50-12:20', kelas: '3 UNGU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S10'] },
-  { id: 's1_rabu_3u_06', hari: 'Rabu', masa: '12:20-13:20', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S11', 'S12'] },
+  // 5 KUNING - Rabu (Sukan & Permainan · PdP 08:00 - 13:20)
+  { id: 's1_rabu_5k_01', hari: 'Rabu', masa: '08:00-08:30', kelas: '5 KUNING', subjek: 'Sejarah', subjekKod: 'SEJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S3'] },
+  { id: 's1_rabu_5k_02', hari: 'Rabu', masa: '08:30-09:30', kelas: '5 KUNING', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S4', 'S5'] },
+  { id: 's1_rabu_5k_03', hari: 'Rabu', masa: '09:50-10:50', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S6', 'S7'] },
+  { id: 's1_rabu_5k_04', hari: 'Rabu', masa: '10:50-11:20', kelas: '5 KUNING', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S8'] },
+  { id: 's1_rabu_5k_05', hari: 'Rabu', masa: '11:20-12:20', kelas: '5 KUNING', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S9', 'S10'] },
+  { id: 's1_rabu_5k_06', hari: 'Rabu', masa: '12:20-13:20', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S11', 'S12'] },
 
-  // 4 HIJAU - Rabu (PdP mula 08:00 - 13:20)
-  { id: 's1_rabu_4h_01', hari: 'Rabu', masa: '08:00-09:00', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S3', 'S4'] },
-  { id: 's1_rabu_4h_02', hari: 'Rabu', masa: '09:00-09:30', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S5'] },
-  { id: 's1_rabu_4h_03', hari: 'Rabu', masa: '09:50-10:20', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S6'] },
-  { id: 's1_rabu_4h_04', hari: 'Rabu', masa: '10:20-10:50', kelas: '4 HIJAU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S7'] },
-  { id: 's1_rabu_4h_05', hari: 'Rabu', masa: '10:50-11:50', kelas: '4 HIJAU', subjek: 'Sejarah', subjekKod: 'SEJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S8', 'S9'] },
-  { id: 's1_rabu_4h_06', hari: 'Rabu', masa: '11:50-12:20', kelas: '4 HIJAU', subjek: 'Sains', subjekKod: 'SN', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S10'] },
-  { id: 's1_rabu_4h_07', hari: 'Rabu', masa: '12:20-13:20', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S11', 'S12'] },
-
-  // 5 KUNING - Rabu (PdP mula 08:00 - 13:20)
-  { id: 's1_rabu_5k_01', hari: 'Rabu', masa: '08:00-08:30', kelas: '5 KUNING', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S3'] },
-  { id: 's1_rabu_5k_02', hari: 'Rabu', masa: '08:30-09:30', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S4', 'S5'] },
-  { id: 's1_rabu_5k_03', hari: 'Rabu', masa: '09:50-10:50', kelas: '5 KUNING', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S6', 'S7'] },
-  { id: 's1_rabu_5k_04', hari: 'Rabu', masa: '10:50-11:20', kelas: '5 KUNING', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S8'] },
-  { id: 's1_rabu_5k_05', hari: 'Rabu', masa: '11:20-12:20', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S9', 'S10'] },
-  { id: 's1_rabu_5k_06', hari: 'Rabu', masa: '12:20-13:20', kelas: '5 KUNING', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S11', 'S12'] },
-
-  // 6 MERAH - Rabu (PdP mula 08:00 - 13:20)
-  { id: 's1_rabu_6m_01', hari: 'Rabu', masa: '08:00-08:30', kelas: '6 MERAH', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S3'] },
-  { id: 's1_rabu_6m_02', hari: 'Rabu', masa: '08:30-09:30', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S4', 'S5'] },
+  // 6 MERAH - Rabu (Sukan & Permainan · PdP 08:00 - 13:20)
+  { id: 's1_rabu_6m_01', hari: 'Rabu', masa: '08:00-08:30', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S3'] },
+  { id: 's1_rabu_6m_02', hari: 'Rabu', masa: '08:30-09:30', kelas: '6 MERAH', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S4', 'S5'] },
   { id: 's1_rabu_6m_03', hari: 'Rabu', masa: '09:50-10:50', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S6', 'S7'] },
-  { id: 's1_rabu_6m_04', hari: 'Rabu', masa: '10:50-11:20', kelas: '6 MERAH', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S8'] },
-  { id: 's1_rabu_6m_05', hari: 'Rabu', masa: '11:20-12:20', kelas: '6 MERAH', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S9', 'S10'] },
-  { id: 's1_rabu_6m_06', hari: 'Rabu', masa: '12:20-13:20', kelas: '6 MERAH', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S11', 'S12'] },
+  { id: 's1_rabu_6m_04', hari: 'Rabu', masa: '10:50-11:50', kelas: '6 MERAH', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S8', 'S9'] },
+  { id: 's1_rabu_6m_05', hari: 'Rabu', masa: '11:50-12:20', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S10'] },
+  { id: 's1_rabu_6m_06', hari: 'Rabu', masa: '12:20-13:20', kelas: '6 MERAH', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S11', 'S12'] },
 
   // =========================================================
-  // HARI KHAMIS (Tahap 1: 7.00-12.20 | Tahap 2: 7.00-12.50)
+  // HARI KHAMIS (T1: 12.35 · T2-3: 12.20 · T4-6: 12.50)
   // =========================================================
-  // 1 JINGGA - Khamis (7.00 - 12.20)
-  { id: 's1_khamis_1j_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '1 JINGGA', subjek: 'Alam & Manusia', subjekKod: 'AM', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S1', 'S2'] },
+  // 1 JINGGA - Khamis (Pembentukan Karakter 9.30-9.45 · Rehat 9.45-10.05 · Balik 12.35)
+  { id: 's1_khamis_1j_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '1 JINGGA', subjek: 'Alam & Manusia (+AM: RNM)', subjekKod: 'AM', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S1', 'S2'] },
   { id: 's1_khamis_1j_02', hari: 'Khamis', masa: '08:00-09:00', kelas: '1 JINGGA', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S3', 'S4'] },
   { id: 's1_khamis_1j_03', hari: 'Khamis', masa: '09:00-09:30', kelas: '1 JINGGA', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S5'] },
-  { id: 's1_khamis_1j_04', hari: 'Khamis', masa: '09:50-10:50', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S6', 'S7'] },
-  { id: 's1_khamis_1j_05', hari: 'Khamis', masa: '10:50-11:50', kelas: '1 JINGGA', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S8', 'S9'] },
-  { id: 's1_khamis_1j_06', hari: 'Khamis', masa: '11:50-12:20', kelas: '1 JINGGA', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S10'] },
+  { id: 's1_khamis_1j_04', hari: 'Khamis', masa: '10:05-11:05', kelas: '1 JINGGA', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S6', 'S7'] },
+  { id: 's1_khamis_1j_05', hari: 'Khamis', masa: '11:05-12:05', kelas: '1 JINGGA', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S8', 'S9'] },
+  { id: 's1_khamis_1j_06', hari: 'Khamis', masa: '12:05-12:35', kelas: '1 JINGGA', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S10'] },
 
   // 2 BIRU - Khamis (7.00 - 12.20)
-  { id: 's1_khamis_2b_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S1', 'S2'] },
-  { id: 's1_khamis_2b_02', hari: 'Khamis', masa: '08:00-08:30', kelas: '2 BIRU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S3'] },
-  { id: 's1_khamis_2b_03', hari: 'Khamis', masa: '08:30-09:30', kelas: '2 BIRU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S4', 'S5'] },
-  { id: 's1_khamis_2b_04', hari: 'Khamis', masa: '09:50-10:50', kelas: '2 BIRU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S6', 'S7'] },
-  { id: 's1_khamis_2b_05', hari: 'Khamis', masa: '10:50-11:20', kelas: '2 BIRU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S8'] },
-  { id: 's1_khamis_2b_06', hari: 'Khamis', masa: '11:20-12:20', kelas: '2 BIRU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S9', 'S10'] },
+  { id: 's1_khamis_2b_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '2 BIRU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S1', 'S2'] },
+  { id: 's1_khamis_2b_02', hari: 'Khamis', masa: '08:00-08:30', kelas: '2 BIRU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S3'] },
+  { id: 's1_khamis_2b_03', hari: 'Khamis', masa: '08:30-09:30', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S4', 'S5'] },
+  { id: 's1_khamis_2b_04', hari: 'Khamis', masa: '09:50-10:20', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S6'] },
+  { id: 's1_khamis_2b_05', hari: 'Khamis', masa: '10:20-10:50', kelas: '2 BIRU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S7'] },
+  { id: 's1_khamis_2b_06', hari: 'Khamis', masa: '10:50-11:50', kelas: '2 BIRU', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S8', 'S9'] },
+  { id: 's1_khamis_2b_07', hari: 'Khamis', masa: '11:50-12:20', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S10'] },
 
   // 3 UNGU - Khamis (7.00 - 12.20)
-  { id: 's1_khamis_3u_01', hari: 'Khamis', masa: '07:00-07:30', kelas: '3 UNGU', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S1'] },
-  { id: 's1_khamis_3u_02', hari: 'Khamis', masa: '07:30-08:30', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S2', 'S3'] },
-  { id: 's1_khamis_3u_03', hari: 'Khamis', masa: '08:30-09:30', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S4', 'S5'] },
-  { id: 's1_khamis_3u_04', hari: 'Khamis', masa: '09:50-10:20', kelas: '3 UNGU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S6'] },
-  { id: 's1_khamis_3u_05', hari: 'Khamis', masa: '10:20-11:20', kelas: '3 UNGU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S7', 'S8'] },
+  { id: 's1_khamis_3u_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '3 UNGU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S1', 'S2'] },
+  { id: 's1_khamis_3u_02', hari: 'Khamis', masa: '08:00-09:00', kelas: '3 UNGU', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S3', 'S4'] },
+  { id: 's1_khamis_3u_03', hari: 'Khamis', masa: '09:00-09:30', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S5'] },
+  { id: 's1_khamis_3u_04', hari: 'Khamis', masa: '09:50-10:50', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S6', 'S7'] },
+  { id: 's1_khamis_3u_05', hari: 'Khamis', masa: '10:50-11:20', kelas: '3 UNGU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S8'] },
   { id: 's1_khamis_3u_06', hari: 'Khamis', masa: '11:20-12:20', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S9', 'S10'] },
 
   // 4 HIJAU - Khamis (7.00 - 12.50)
-  { id: 's1_khamis_4h_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S1', 'S2'] },
-  { id: 's1_khamis_4h_02', hari: 'Khamis', masa: '08:00-09:00', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S3', 'S4'] },
-  { id: 's1_khamis_4h_03', hari: 'Khamis', masa: '09:00-09:30', kelas: '4 HIJAU', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S5'] },
-  { id: 's1_khamis_4h_04', hari: 'Khamis', masa: '09:50-10:20', kelas: '4 HIJAU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S6'] },
-  { id: 's1_khamis_4h_05', hari: 'Khamis', masa: '10:20-11:20', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S7', 'S8'] },
-  { id: 's1_khamis_4h_06', hari: 'Khamis', masa: '11:20-12:20', kelas: '4 HIJAU', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S9', 'S10'] },
-  { id: 's1_khamis_4h_07', hari: 'Khamis', masa: '12:20-12:50', kelas: '4 HIJAU', subjek: 'Sains', subjekKod: 'SN', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S11'] },
+  { id: 's1_khamis_4h_01', hari: 'Khamis', masa: '07:00-07:30', kelas: '4 HIJAU', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S1'] },
+  { id: 's1_khamis_4h_02', hari: 'Khamis', masa: '07:30-08:00', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S2'] },
+  { id: 's1_khamis_4h_03', hari: 'Khamis', masa: '08:00-08:30', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S3'] },
+  { id: 's1_khamis_4h_04', hari: 'Khamis', masa: '08:30-09:30', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S4', 'S5'] },
+  { id: 's1_khamis_4h_05', hari: 'Khamis', masa: '09:50-10:50', kelas: '4 HIJAU', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S6', 'S7'] },
+  { id: 's1_khamis_4h_06', hari: 'Khamis', masa: '10:50-11:20', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S8'] },
+  { id: 's1_khamis_4h_07', hari: 'Khamis', masa: '11:20-11:50', kelas: '4 HIJAU', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S9'] },
+  { id: 's1_khamis_4h_08', hari: 'Khamis', masa: '11:50-12:50', kelas: '4 HIJAU', subjek: 'Sejarah', subjekKod: 'SEJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S10', 'S11'] },
 
   // 5 KUNING - Khamis (7.00 - 12.50)
-  { id: 's1_khamis_5k_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '5 KUNING', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S1', 'S2'] },
-  { id: 's1_khamis_5k_02', hari: 'Khamis', masa: '08:00-09:00', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S3', 'S4'] },
-  { id: 's1_khamis_5k_03', hari: 'Khamis', masa: '09:00-09:30', kelas: '5 KUNING', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S5'] },
-  { id: 's1_khamis_5k_04', hari: 'Khamis', masa: '09:50-10:50', kelas: '5 KUNING', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S6', 'S7'] },
-  { id: 's1_khamis_5k_05', hari: 'Khamis', masa: '10:50-11:20', kelas: '5 KUNING', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S8'] },
-  { id: 's1_khamis_5k_06', hari: 'Khamis', masa: '11:20-12:20', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S9', 'S10'] },
-  { id: 's1_khamis_5k_07', hari: 'Khamis', masa: '12:20-12:50', kelas: '5 KUNING', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S11'] },
+  { id: 's1_khamis_5k_01', hari: 'Khamis', masa: '07:00-07:30', kelas: '5 KUNING', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S1'] },
+  { id: 's1_khamis_5k_02', hari: 'Khamis', masa: '07:30-08:00', kelas: '5 KUNING', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S2'] },
+  { id: 's1_khamis_5k_03', hari: 'Khamis', masa: '08:00-08:30', kelas: '5 KUNING', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S3'] },
+  { id: 's1_khamis_5k_04', hari: 'Khamis', masa: '08:30-09:30', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S4', 'S5'] },
+  { id: 's1_khamis_5k_05', hari: 'Khamis', masa: '09:50-10:50', kelas: '5 KUNING', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S6', 'S7'] },
+  { id: 's1_khamis_5k_06', hari: 'Khamis', masa: '10:50-11:50', kelas: '5 KUNING', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S8', 'S9'] },
+  { id: 's1_khamis_5k_07', hari: 'Khamis', masa: '11:50-12:20', kelas: '5 KUNING', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S10'] },
+  { id: 's1_khamis_5k_08', hari: 'Khamis', masa: '12:20-12:50', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S11'] },
 
   // 6 MERAH - Khamis (7.00 - 12.50)
-  { id: 's1_khamis_6m_01', hari: 'Khamis', masa: '07:00-07:30', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S1'] },
-  { id: 's1_khamis_6m_02', hari: 'Khamis', masa: '07:30-08:30', kelas: '6 MERAH', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S2', 'S3'] },
-  { id: 's1_khamis_6m_03', hari: 'Khamis', masa: '08:30-09:30', kelas: '6 MERAH', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S4', 'S5'] },
-  { id: 's1_khamis_6m_04', hari: 'Khamis', masa: '09:50-10:50', kelas: '6 MERAH', subjek: 'Sejarah', subjekKod: 'SEJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S6', 'S7'] },
-  { id: 's1_khamis_6m_05', hari: 'Khamis', masa: '10:50-11:20', kelas: '6 MERAH', subjek: 'Pendidikan Muzik', subjekKod: 'MZ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S8'] },
-  { id: 's1_khamis_6m_06', hari: 'Khamis', masa: '11:20-12:20', kelas: '6 MERAH', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S9', 'S10'] },
-  { id: 's1_khamis_6m_07', hari: 'Khamis', masa: '12:20-12:50', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S11'] },
+  { id: 's1_khamis_6m_01', hari: 'Khamis', masa: '07:00-08:00', kelas: '6 MERAH', subjek: 'Sejarah', subjekKod: 'SEJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S1', 'S2'] },
+  { id: 's1_khamis_6m_02', hari: 'Khamis', masa: '08:00-09:00', kelas: '6 MERAH', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S3', 'S4'] },
+  { id: 's1_khamis_6m_03', hari: 'Khamis', masa: '09:00-09:30', kelas: '6 MERAH', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S5'] },
+  { id: 's1_khamis_6m_04', hari: 'Khamis', masa: '09:50-10:20', kelas: '6 MERAH', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S6'] },
+  { id: 's1_khamis_6m_05', hari: 'Khamis', masa: '10:20-11:20', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S7', 'S8'] },
+  { id: 's1_khamis_6m_06', hari: 'Khamis', masa: '11:20-11:50', kelas: '6 MERAH', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S9'] },
+  { id: 's1_khamis_6m_07', hari: 'Khamis', masa: '11:50-12:50', kelas: '6 MERAH', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S10', 'S11'] },
 
   // =========================================================
-  // HARI JUMAAT (8 Slot PdP + Rehat · 7.00 - 11.20)
+  // HARI JUMAAT (T1: 11.35 · T2-6: 11.20)
   // =========================================================
-  // 1 JINGGA - Jumaat (7.00 - 11.20)
+  // 1 JINGGA - Jumaat (Pembentukan Karakter 9.30-9.45 · Rehat 9.45-10.05 · Balik 11.35)
   { id: 's1_jumaat_1j_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '1 JINGGA', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S1', 'S2'] },
   { id: 's1_jumaat_1j_02', hari: 'Jumaat', masa: '08:00-09:00', kelas: '1 JINGGA', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S3', 'S4'] },
   { id: 's1_jumaat_1j_03', hari: 'Jumaat', masa: '09:00-09:30', kelas: '1 JINGGA', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S5'] },
-  { id: 's1_jumaat_1j_04', hari: 'Jumaat', masa: '09:50-10:20', kelas: '1 JINGGA', subjek: 'Alam & Manusia', subjekKod: 'AM', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S6'] },
-  { id: 's1_jumaat_1j_05', hari: 'Jumaat', masa: '10:20-11:20', kelas: '1 JINGGA', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S7', 'S8'] },
+  { id: 's1_jumaat_1j_04', hari: 'Jumaat', masa: '10:05-10:35', kelas: '1 JINGGA', subjek: 'Alam & Manusia (+AM: RNM)', subjekKod: 'AM', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S6'] },
+  { id: 's1_jumaat_1j_05', hari: 'Jumaat', masa: '10:35-11:35', kelas: '1 JINGGA', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S7', 'S8'] },
 
   // 2 BIRU - Jumaat (7.00 - 11.20)
-  { id: 's1_jumaat_2b_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S1', 'S2'] },
-  { id: 's1_jumaat_2b_02', hari: 'Jumaat', masa: '08:00-09:00', kelas: '2 BIRU', subjek: 'Pendidikan Jasmani & Kesihatan', subjekKod: 'PJPK', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S3', 'S4'] },
-  { id: 's1_jumaat_2b_03', hari: 'Jumaat', masa: '09:00-09:30', kelas: '2 BIRU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S5'] },
-  { id: 's1_jumaat_2b_04', hari: 'Jumaat', masa: '09:50-11:20', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S6', 'S7', 'S8'] },
+  { id: 's1_jumaat_2b_01', hari: 'Jumaat', masa: '07:00-07:30', kelas: '2 BIRU', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S1'] },
+  { id: 's1_jumaat_2b_02', hari: 'Jumaat', masa: '07:30-08:00', kelas: '2 BIRU', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'MOHD ZAHARI BIN TIBIN', slotIds: ['S2'] },
+  { id: 's1_jumaat_2b_03', hari: 'Jumaat', masa: '08:00-09:00', kelas: '2 BIRU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S3', 'S4'] },
+  { id: 's1_jumaat_2b_04', hari: 'Jumaat', masa: '09:00-09:30', kelas: '2 BIRU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S5'] },
+  { id: 's1_jumaat_2b_05', hari: 'Jumaat', masa: '09:50-10:50', kelas: '2 BIRU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S6', 'S7'] },
+  { id: 's1_jumaat_2b_06', hari: 'Jumaat', masa: '10:50-11:20', kelas: '2 BIRU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S8'] },
 
   // 3 UNGU - Jumaat (7.00 - 11.20)
-  { id: 's1_jumaat_3u_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '3 UNGU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S1', 'S2'] },
+  { id: 's1_jumaat_3u_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S1', 'S2'] },
   { id: 's1_jumaat_3u_02', hari: 'Jumaat', masa: '08:00-09:00', kelas: '3 UNGU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S3', 'S4'] },
-  { id: 's1_jumaat_3u_03', hari: 'Jumaat', masa: '09:00-09:30', kelas: '3 UNGU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S5'] },
-  { id: 's1_jumaat_3u_04', hari: 'Jumaat', masa: '09:50-10:50', kelas: '3 UNGU', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S6', 'S7'] },
-  { id: 's1_jumaat_3u_05', hari: 'Jumaat', masa: '10:50-11:20', kelas: '3 UNGU', subjek: 'Sains', subjekKod: 'SN', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S8'] },
+  { id: 's1_jumaat_3u_03', hari: 'Jumaat', masa: '09:00-09:30', kelas: '3 UNGU', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S5'] },
+  { id: 's1_jumaat_3u_04', hari: 'Jumaat', masa: '09:50-10:20', kelas: '3 UNGU', subjek: 'Matematik', subjekKod: 'MT', guru: 'NURTITAH BINTI MEMBUAI', slotIds: ['S6'] },
+  { id: 's1_jumaat_3u_05', hari: 'Jumaat', masa: '10:20-11:20', kelas: '3 UNGU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'NORADILAH BINTI RIBUT', slotIds: ['S7', 'S8'] },
 
   // 4 HIJAU - Jumaat (7.00 - 11.20)
-  { id: 's1_jumaat_4h_01', hari: 'Jumaat', masa: '07:00-07:30', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S1'] },
-  { id: 's1_jumaat_4h_02', hari: 'Jumaat', masa: '07:30-08:30', kelas: '4 HIJAU', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S2', 'S3'] },
-  { id: 's1_jumaat_4h_03', hari: 'Jumaat', masa: '08:30-09:30', kelas: '4 HIJAU', subjek: 'Sains', subjekKod: 'SN', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S4', 'S5'] },
+  { id: 's1_jumaat_4h_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '4 HIJAU', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S1', 'S2'] },
+  { id: 's1_jumaat_4h_02', hari: 'Jumaat', masa: '08:00-08:30', kelas: '4 HIJAU', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S3'] },
+  { id: 's1_jumaat_4h_03', hari: 'Jumaat', masa: '08:30-09:30', kelas: '4 HIJAU', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S4', 'S5'] },
   { id: 's1_jumaat_4h_04', hari: 'Jumaat', masa: '09:50-10:50', kelas: '4 HIJAU', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S6', 'S7'] },
-  { id: 's1_jumaat_4h_05', hari: 'Jumaat', masa: '10:50-11:20', kelas: '4 HIJAU', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN', slotIds: ['S8'] },
+  { id: 's1_jumaat_4h_05', hari: 'Jumaat', masa: '10:50-11:20', kelas: '4 HIJAU', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S8'] },
 
   // 5 KUNING - Jumaat (7.00 - 11.20)
-  { id: 's1_jumaat_5k_01', hari: 'Jumaat', masa: '07:00-07:30', kelas: '5 KUNING', subjek: 'Pendidikan Seni Visual', subjekKod: 'PSV', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S1'] },
-  { id: 's1_jumaat_5k_02', hari: 'Jumaat', masa: '07:30-08:00', kelas: '5 KUNING', subjek: 'Sains', subjekKod: 'SN', guru: 'ASNAH BINTI MD DANIL', slotIds: ['S2'] },
-  { id: 's1_jumaat_5k_03', hari: 'Jumaat', masa: '08:00-09:00', kelas: '5 KUNING', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S3', 'S4'] },
-  { id: 's1_jumaat_5k_04', hari: 'Jumaat', masa: '09:00-09:30', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S5'] },
-  { id: 's1_jumaat_5k_05', hari: 'Jumaat', masa: '09:50-10:20', kelas: '5 KUNING', subjek: 'Tasmik / Al-Quran', subjekKod: 'TSM', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S6'] },
-  { id: 's1_jumaat_5k_06', hari: 'Jumaat', masa: '10:20-11:20', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S7', 'S8'] },
+  { id: 's1_jumaat_5k_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '5 KUNING', subjek: 'Bahasa Arab', subjekKod: 'BA', guru: 'NORMAWATI BINTI ISMAIL', slotIds: ['S1', 'S2'] },
+  { id: 's1_jumaat_5k_02', hari: 'Jumaat', masa: '08:00-08:30', kelas: '5 KUNING', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S3'] },
+  { id: 's1_jumaat_5k_03', hari: 'Jumaat', masa: '08:30-09:30', kelas: '5 KUNING', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S4', 'S5'] },
+  { id: 's1_jumaat_5k_04', hari: 'Jumaat', masa: '09:50-10:20', kelas: '5 KUNING', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S6'] },
+  { id: 's1_jumaat_5k_05', hari: 'Jumaat', masa: '10:20-11:20', kelas: '5 KUNING', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S7', 'S8'] },
 
   // 6 MERAH - Jumaat (7.00 - 11.20)
-  { id: 's1_jumaat_6m_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '6 MERAH', subjek: 'Pendidikan Jasmani', subjekKod: 'PJ', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S1', 'S2'] },
-  { id: 's1_jumaat_6m_02', hari: 'Jumaat', masa: '08:00-08:30', kelas: '6 MERAH', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S3'] },
-  { id: 's1_jumaat_6m_03', hari: 'Jumaat', masa: '08:30-09:30', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S4', 'S5'] },
-  { id: 's1_jumaat_6m_04', hari: 'Jumaat', masa: '09:50-10:50', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S6', 'S7'] },
-  { id: 's1_jumaat_6m_05', hari: 'Jumaat', masa: '10:50-11:20', kelas: '6 MERAH', subjek: 'Reka Bentuk dan Teknologi', subjekKod: 'RBT', guru: 'NORLIANA E BINTI MUSNIN', slotIds: ['S8'] }
+  { id: 's1_jumaat_6m_01', hari: 'Jumaat', masa: '07:00-08:00', kelas: '6 MERAH', subjek: 'Matematik', subjekKod: 'MT', guru: 'MIMI NUR SHAHERA BINTI HAMINUS', slotIds: ['S1', 'S2'] },
+  { id: 's1_jumaat_6m_02', hari: 'Jumaat', masa: '08:00-09:00', kelas: '6 MERAH', subjek: 'Bahasa Inggeris', subjekKod: 'BI', guru: 'KHAYSAR BIN MOHD NOOR', slotIds: ['S3', 'S4'] },
+  { id: 's1_jumaat_6m_03', hari: 'Jumaat', masa: '09:00-09:30', kelas: '6 MERAH', subjek: 'Pendidikan Kesihatan', subjekKod: 'PK', guru: 'SITI HABIBAH BINTI TAIP', slotIds: ['S5'] },
+  { id: 's1_jumaat_6m_04', hari: 'Jumaat', masa: '09:50-10:20', kelas: '6 MERAH', subjek: 'Pendidikan Agama Islam', subjekKod: 'PAI', guru: 'SITI FAIRUZ BINTI ABD RAHMAN', slotIds: ['S6'] },
+  { id: 's1_jumaat_6m_05', hari: 'Jumaat', masa: '10:20-11:20', kelas: '6 MERAH', subjek: 'Bahasa Melayu', subjekKod: 'BM', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS', slotIds: ['S7', 'S8'] }
 ];
 
 // JANA REKOD SLOT JADUAL WAKTU INTERAKTIF LENGKAP
@@ -525,7 +532,7 @@ export const SUKAN_RABU_QR_CONFIG = {
   slotId: 'S1',
   qrCode: 'SKK-2027-SUKAN-RABU',
   scanParam: 'SUKAN-RABU',
-  tanggungjawabLabel: 'Semua Guru Bertanggungjawab & Bertugas (13/13 Guru SK Kepawa)'
+  tanggungjawabLabel: 'Tahun 3 – 6 (3 UNGU, 4 HIJAU, 5 KUNING, 6 MERAH) · Semua Guru Bertugas'
 };
 
 export const isSukanRabuTarget = (raw?: string | null): boolean => {

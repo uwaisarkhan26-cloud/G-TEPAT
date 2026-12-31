@@ -640,7 +640,7 @@ export const QrView: React.FC<QrViewProps> = ({
                 {SUKAN_RABU_QR_CONFIG.nama}
               </h3>
               <p className="text-xs text-emerald-100/90 mt-1 font-medium leading-relaxed">
-                {SUKAN_RABU_QR_CONFIG.subjek} (Slot 1 &amp; 2). Semua guru dikehendaki mengimbas kod QR ini semasa bertugas di padang / tapak perhimpunan sebelum PdP W1 bermula jam 8.00 pagi.
+                {SUKAN_RABU_QR_CONFIG.subjek} (Slot 1 &amp; 2 · Tahun 3 – 6 sahaja). Guru bertugas mengimbas kod QR ini di padang / tapak perhimpunan sebelum PdP W1 bermula jam 8.00 pagi.
               </p>
             </div>
 

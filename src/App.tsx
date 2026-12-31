@@ -61,6 +61,7 @@ import {
   matchGoogleUserToSchoolAccount,
   resolveFirebaseAdminStatus,
   saveSchoolMasterDataToFirestore,
+  saveSchoolMasterObjectToFirestore,
   signInWithGoogleFirebase,
   signOutFirebase,
   subscribeAttendanceLive
@@ -333,13 +334,27 @@ export default function App() {
                 StorageService.applyFirestoreMasterData('classes', clsDoc.items);
                 updated = true;
               }
-              if (sbjDoc?.items?.length) {
+              if (sbjDoc?.items?.length && sbjDoc.schemaVersion === TIMETABLE_SCHEMA_VERSION) {
                 StorageService.applyFirestoreMasterData('subjects', sbjDoc.items);
                 updated = true;
+              } else if (isFbAdmin) {
+                saveSchoolMasterDataToFirestore(
+                  'subjects',
+                  TIMETABLE_SCHEMA_VERSION,
+                  StorageService.getSubjects(),
+                  fbUser
+                ).catch(() => {});
               }
-              if (ttDoc?.items?.length) {
+              if (ttDoc?.items?.length && ttDoc.schemaVersion === TIMETABLE_SCHEMA_VERSION) {
                 StorageService.applyFirestoreMasterData('timetable', ttDoc.items);
                 updated = true;
+              } else if (isFbAdmin) {
+                saveSchoolMasterDataToFirestore(
+                  'timetable',
+                  TIMETABLE_SCHEMA_VERSION,
+                  StorageService.getTimetable(),
+                  fbUser
+                ).catch(() => {});
               }
               if (stdDoc?.items?.length && stdDoc.schemaVersion === STUDENTS_SCHEMA_VERSION) {
                 StorageService.applyFirestoreMasterData('students', stdDoc.items);
@@ -366,8 +381,15 @@ export default function App() {
               if (reliefDoc?.data) {
                 StorageService.applyFirestoreObjectData('reliefState', reliefDoc.data);
               }
-              if (sukanDoc?.data) {
+              if (sukanDoc?.data && sukanDoc.schemaVersion === TIMETABLE_SCHEMA_VERSION) {
                 StorageService.applyFirestoreObjectData('sukanSchedule', sukanDoc.data);
+              } else if (isFbAdmin) {
+                saveSchoolMasterObjectToFirestore(
+                  'sukanSchedule',
+                  TIMETABLE_SCHEMA_VERSION,
+                  {},
+                  fbUser
+                ).catch(() => {});
               }
               if (assetsDoc?.data) {
                 StorageService.applyFirestoreObjectData('schoolAssets', assetsDoc.data);

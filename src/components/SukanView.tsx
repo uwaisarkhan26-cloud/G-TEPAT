@@ -40,7 +40,7 @@ export const SukanView: React.FC<SukanViewProps> = ({
   onOpenQrModal,
   onShowToast
 }) => {
-  const [selectedDarjah, setSelectedDarjah] = useState<number>(1);
+  const [selectedDarjah, setSelectedDarjah] = useState<number>(3);
   const [isCopiedQr, setIsCopiedQr] = useState(false);
   const [scheduleOverrides, setScheduleOverrides] = useState<Record<string, SukanClassSchedule>>(
     () => StorageService.getSukanScheduleOverrides() || {}
@@ -103,60 +103,23 @@ export const SukanView: React.FC<SukanViewProps> = ({
   };
 
   const sukanData: Record<number, ClassScheduleData> = {
-    1: {
-      kelas: '1 JINGGA',
-      darjah: 1,
-      guruKelas: getGuruKelas(1, 'NORADILAH BINTI RIBUT'),
-      slots: [
-        { slotNum: 'Slot 1 & 2', masa: '07.00 - 08.00 pagi', subjek: 'Unit Kokurikulum (Sukan & Permainan / Badan Beruniform)', guru: 'Semua Guru', selari: 'Tapak Perhimpunan / Padang', isKokum: true },
-        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
-        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
-        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Tasmik (TSM)', guru: 'NORADILAH BINTI RIBUT (NBR)' },
-        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT', guru: '-', isRehat: true },
-        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Tasmik (TSM)', guru: 'NORADILAH BINTI RIBUT (NBR)' },
-        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Matematik (MT)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)' },
-        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
-        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
-        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Bahasa Melayu (BM)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
-        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Pendidikan Agama Islam (PAI)', guru: 'NORADILAH BINTI RIBUT (NBR)' }
-      ]
-    },
-    2: {
-      kelas: '2 BIRU',
-      darjah: 2,
-      guruKelas: getGuruKelas(2, 'ASNAH BINTI MD DANIL'),
-      slots: [
-        { slotNum: 'Slot 1 & 2', masa: '07.00 - 08.00 pagi', subjek: 'Unit Kokurikulum (Sukan & Permainan / Badan Beruniform)', guru: 'Semua Guru', selari: 'Tapak Perhimpunan / Padang', isKokum: true },
-        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'NURTITAH BINTI MEMBUAI (NTM)', selari: '+BM-PEM (SARIPAH BINTI OMAR)' },
-        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'NURTITAH BINTI MEMBUAI (NTM)', selari: '+BM-PEM (SARIPAH BINTI OMAR)' },
-        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'NURTITAH BINTI MEMBUAI (NTM)', selari: '+BM-PEM (SARIPAH BINTI OMAR)' },
-        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT', guru: '-', isRehat: true },
-        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
-        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
-        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Pendidikan Agama Islam (PAI)', guru: 'NORADILAH BINTI RIBUT (NBR)' },
-        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Pendidikan Agama Islam (PAI)', guru: 'NORADILAH BINTI RIBUT (NBR)' },
-        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Pendidikan Seni Visual (PSV)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' },
-        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Matematik (MT)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)', selari: '+MT-PEM (SARIPAH BINTI OMAR)' },
-        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Matematik (MT)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)', selari: '+MT-PEM (SARIPAH BINTI OMAR)' }
-      ]
-    },
     3: {
       kelas: '3 UNGU',
       darjah: 3,
       guruKelas: getGuruKelas(3, 'NORMAWATI BINTI ISMAIL'),
       slots: [
         { slotNum: 'Slot 1 & 2', masa: '07.00 - 08.00 pagi', subjek: 'Unit Kokurikulum (Sukan & Permainan / Badan Beruniform)', guru: 'Semua Guru', selari: 'Tapak Perhimpunan / Padang', isKokum: true },
-        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Pendidikan Jasmani (PJ)', guru: 'MOHD ZAHARI BIN TIBIN (MZT)' },
-        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Pendidikan Jasmani (PJ)', guru: 'MOHD ZAHARI BIN TIBIN (MZT)' },
-        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
-        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT', guru: '-', isRehat: true },
-        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
-        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
-        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Matematik (MT)', guru: 'NURTITAH BINTI MEMBUAI (NTM)' },
-        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Matematik (MT)', guru: 'NURTITAH BINTI MEMBUAI (NTM)' },
-        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Sains (SN)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
-        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
-        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' }
+        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
+        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Pendidikan Kesihatan (PK)', guru: 'NURTITAH BINTI MEMBUAI (NTM)' },
+        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Pendidikan Seni Visual (PSV)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' },
+        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT (20 min)', guru: '-', isRehat: true },
+        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Pendidikan Seni Visual (PSV)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' },
+        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Pendidikan Islam (PI)', guru: 'NORADILAH BINTI RIBUT (NBR)' },
+        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Sains (SN)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
+        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
+        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
+        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Matematik (MT)', guru: 'NURTITAH BINTI MEMBUAI (NTM)' },
+        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Matematik (MT)', guru: 'NURTITAH BINTI MEMBUAI (NTM)' }
       ]
     },
     4: {
@@ -165,17 +128,17 @@ export const SukanView: React.FC<SukanViewProps> = ({
       guruKelas: getGuruKelas(4, 'ROHIDAH @ NORIDAH BINTI MASLIN'),
       slots: [
         { slotNum: 'Slot 1 & 2', masa: '07.00 - 08.00 pagi', subjek: 'Unit Kokurikulum (Sukan & Permainan / Badan Beruniform)', guru: 'Semua Guru', selari: 'Tapak Perhimpunan / Padang', isKokum: true },
-        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' },
-        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' },
-        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Pendidikan Agama Islam (PAI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
-        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT', guru: '-', isRehat: true },
-        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Pendidikan Agama Islam (PAI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
-        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Pendidikan Seni Visual (PSV)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' },
-        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Sejarah (SEJ)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
-        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Sejarah (SEJ)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
-        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Sains (SN)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)' },
-        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Bahasa Inggeris (BI)', guru: 'KHAYSAR BIN MOHAMAD NOOR (KMN)' },
-        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Bahasa Inggeris (BI)', guru: 'KHAYSAR BIN MOHAMAD NOOR (KMN)' }
+        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Pendidikan Jasmani (PJ)', guru: 'MOHD ZAHARI BIN TIBIN (MZT)' },
+        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Pendidikan Jasmani (PJ)', guru: 'MOHD ZAHARI BIN TIBIN (MZT)' },
+        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Reka Bentuk & Teknologi (RBT)', guru: 'ROHIDAH @ NORIDAH BINTI MASLIN (RNM)' },
+        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT (20 min)', guru: '-', isRehat: true },
+        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'KHAYSAR BIN MOHAMAD NOOR (KMN)' },
+        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'KHAYSAR BIN MOHAMAD NOOR (KMN)' },
+        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Bahasa Arab (BA)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' },
+        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Matematik (MT)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
+        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Matematik (MT)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
+        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Sains (SN)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)' },
+        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Sains (SN)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)' }
       ]
     },
     5: {
@@ -184,17 +147,17 @@ export const SukanView: React.FC<SukanViewProps> = ({
       guruKelas: getGuruKelas(5, 'DAYANG SABARIAH @ MILAH BINTI JOAS'),
       slots: [
         { slotNum: 'Slot 1 & 2', masa: '07.00 - 08.00 pagi', subjek: 'Unit Kokurikulum (Sukan & Permainan / Badan Beruniform)', guru: 'Semua Guru', selari: 'Tapak Perhimpunan / Padang', isKokum: true },
-        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Bahasa Arab (BA)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' },
-        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
-        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
-        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT', guru: '-', isRehat: true },
-        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Matematik (MT)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
-        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Matematik (MT)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)', selari: '+MT-BIM (SARIPAH BINTI OMAR)' },
-        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Tasmik (TSM)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
-        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)', selari: '+BM-BIM (SARIPAH BINTI OMAR)' },
-        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' },
-        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Pendidikan Agama Islam (PAI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
-        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Pendidikan Agama Islam (PAI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' }
+        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Sejarah (SEJ)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
+        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Pendidikan Islam (PI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
+        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Pendidikan Islam (PI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
+        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT (20 min)', guru: '-', isRehat: true },
+        { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
+        { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'SITI HABIBAH BINTI TAIP (SHT)' },
+        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Reka Bentuk & Teknologi (RBT)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)' },
+        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Sains (SN)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
+        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Sains (SN)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
+        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' },
+        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' }
       ]
     },
     6: {
@@ -203,31 +166,29 @@ export const SukanView: React.FC<SukanViewProps> = ({
       guruKelas: getGuruKelas(6, 'NORLIANA E BINTI MUSNIN'),
       slots: [
         { slotNum: 'Slot 1 & 2', masa: '07.00 - 08.00 pagi', subjek: 'Unit Kokurikulum (Sukan & Permainan / Badan Beruniform)', guru: 'Semua Guru', selari: 'Tapak Perhimpunan / Padang', isKokum: true },
-        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Pendidikan Seni Visual (PSV)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
-        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'KHAYSAR BIN MOHAMAD NOOR (KMN)' },
-        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Bahasa Inggeris (BI)', guru: 'KHAYSAR BIN MOHAMAD NOOR (KMN)' },
-        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT', guru: '-', isRehat: true },
+        { slotNum: 'Slot 3 (W1)', masa: '08.00 - 08.30 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' },
+        { slotNum: 'Slot 4 (W2)', masa: '08.30 - 09.00 pagi', subjek: 'Pendidikan Seni Visual (PSV)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
+        { slotNum: 'Slot 5 (W3)', masa: '09.00 - 09.30 pagi', subjek: 'Pendidikan Seni Visual (PSV)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
+        { slotNum: 'REHAT', masa: '09.30 - 09.50 pagi', subjek: 'WAKTU REHAT (20 min)', guru: '-', isRehat: true },
         { slotNum: 'Slot 6 (W4)', masa: '09.50 - 10.20 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' },
         { slotNum: 'Slot 7 (W5)', masa: '10.20 - 10.50 pagi', subjek: 'Bahasa Melayu (BM)', guru: 'DAYANG SABARIAH @ MILAH BINTI JOAS (DSJ)' },
-        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Reka Bentuk & Teknologi (RBT)', guru: 'NOORLIANA ERDENAA BINTI MUSNIN (NEM)' },
-        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Sains (SN)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
-        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Sains (SN)', guru: 'ASNAH BINTI MD DANIL (AMD)' },
-        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Bahasa Arab (BA)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' },
-        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Bahasa Arab (BA)', guru: 'NORMAWATI BINTI ISMAIL (NWI)' }
+        { slotNum: 'Slot 8 (W6)', masa: '10.50 - 11.20 pagi', subjek: 'Pendidikan Islam (PI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
+        { slotNum: 'Slot 9 (W7)', masa: '11.20 - 11.50 pagi', subjek: 'Pendidikan Islam (PI)', guru: 'FAIRUZ @ SITI FAIRUZ BINTI ABD RAHMAN (SFR)' },
+        { slotNum: 'Slot 10 (W8)', masa: '11.50 - 12.20 tengah hari', subjek: 'Bahasa Inggeris (BI)', guru: 'KHAYSAR BIN MOHAMAD NOOR (KMN)' },
+        { slotNum: 'Slot 11 (W9)', masa: '12.20 - 12.50 tengah hari', subjek: 'Matematik (MT)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' },
+        { slotNum: 'Slot 12 (W10)', masa: '12.50 - 01.20 petang', subjek: 'Matematik (MT)', guru: 'MIMI NUR SHAHERA BINTI HAMINUS (MNH)' }
       ]
     }
   };
 
   const mergedSukanData: Record<number, ClassScheduleData> = {
-    1: scheduleOverrides['1'] || sukanData[1],
-    2: scheduleOverrides['2'] || sukanData[2],
     3: scheduleOverrides['3'] || sukanData[3],
     4: scheduleOverrides['4'] || sukanData[4],
     5: scheduleOverrides['5'] || sukanData[5],
     6: scheduleOverrides['6'] || sukanData[6]
   };
 
-  const currentSchedule = mergedSukanData[selectedDarjah];
+  const currentSchedule = mergedSukanData[selectedDarjah] || mergedSukanData[3];
   const hasCustomOverride = Boolean(scheduleOverrides[String(selectedDarjah)]);
 
   const handleStartEdit = () => {
@@ -311,7 +272,7 @@ export const SukanView: React.FC<SukanViewProps> = ({
     const sigPkSrc = resolveSignatureSrc('pk_kurikulum', undefined, true);
     const sigGbSrc = resolveSignatureSrc('guru_besar', undefined, true);
     const pages = schedulesToPrint.map((sched, idx) => {
-      const pdpEndLabel = sched.darjah === 1 ? '12.50 petang' : '01.20 petang';
+      const pdpEndLabel = '01.20 petang';
       const rows = sched.slots.map(slot => `
         <tr class="${slot.isKokum ? 'kokum-row' : slot.isRehat ? 'rehat-row' : ''}">
           <td style="font-weight:800;white-space:nowrap;">${escapeHtml(slot.slotNum)}</td>
@@ -393,7 +354,7 @@ export const SukanView: React.FC<SukanViewProps> = ({
 <html lang="ms">
 <head>
   <meta charset="UTF-8" />
-  <title>Jadual Sukan &amp; Kokurikulum Rabu SK Kepawa 2027</title>
+  <title>Jadual Sukan &amp; Permainan Rabu (Tahun 3–6) SK Kepawa 2027</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
@@ -439,11 +400,11 @@ export const SukanView: React.FC<SukanViewProps> = ({
   };
 
   const handlePrintAll = () => {
-    const allSchedules = [1, 2, 3, 4, 5, 6].map(d => mergedSukanData[d]);
+    const allSchedules = [3, 4, 5, 6].map(d => mergedSukanData[d]);
     printHtmlDocument(buildScheduleHtml(allSchedules), {
       onError: () => onShowToast('Pelayar menyekat dialog cetak terus.', 'warning')
     });
-    onShowToast('Membuka cetakan Jadual Sukan & Kokum Rabu (Tahun 1 – 6)...', 'success');
+    onShowToast('Membuka cetakan Jadual Sukan & Permainan Rabu (Tahun 3 – 6)...', 'success');
   };
 
   return (
@@ -467,10 +428,10 @@ export const SukanView: React.FC<SukanViewProps> = ({
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-amber-300 tracking-tight">
-                JADUAL SUKAN & PERMAINAN & KOKURIKULUM RABU
+                JADUAL SUKAN &amp; PERMAINAN RABU (TAHUN 3 – 6)
               </h1>
               <p className="text-xs text-amber-100/80 mt-1 font-medium">
-                Sekolah Kebangsaan Kepawa, Beaufort • Penyelaras: Pn. Noradilah Binti Ribut
+                Sekolah Kebangsaan Kepawa, Beaufort • Penyelaras: Pn. Noradilah Binti Ribut • Tahun 1 &amp; 2 mengikut Jadual Induk Rabu biasa
               </p>
             </div>
           </div>
@@ -490,17 +451,15 @@ export const SukanView: React.FC<SukanViewProps> = ({
               className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#1b0307] hover:bg-[#32070f] text-amber-200 border border-amber-400/40 font-black text-xs shadow-lg transition cursor-pointer active:scale-95"
             >
               <Printer className="w-4 h-4 text-amber-400" />
-              <span>Cetak Semua (Thn 1–6)</span>
+              <span>Cetak Semua (Thn 3–6)</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Darjah Selector Tabs */}
+      {/* Darjah Selector Tabs (Tahun 3 – 6 Sahaja) */}
       <div className="flex flex-wrap items-center gap-2 bg-[#2a060d] p-2 rounded-2xl border border-amber-500/25">
         {[
-          { darjah: 1, label: 'Tahun 1 (1 Jingga)' },
-          { darjah: 2, label: 'Tahun 2 (2 Biru)' },
           { darjah: 3, label: 'Tahun 3 (3 Ungu)' },
           { darjah: 4, label: 'Tahun 4 (4 Hijau)' },
           { darjah: 5, label: 'Tahun 5 (5 Kuning)' },
@@ -619,12 +578,12 @@ export const SukanView: React.FC<SukanViewProps> = ({
             <div>
               <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest">Aktiviti Kokurikulum Wajib • PdP Mula 8.00 Pagi</span>
               <h3 className="text-sm sm:text-base font-black text-white">Slot 1 &amp; 2 (7.00 - 8.00 Pagi): Unit Kokurikulum (Sukan &amp; Permainan / Badan Beruniform)</h3>
-              <p className="text-xs text-amber-100/80 mt-0.5">Tapak Perhimpunan / Padang • Dikendalikan oleh Semua Guru (Imbasan QR PdP W1 bermula jam 8.00 pagi hingga {currentSchedule.darjah === 1 ? '12.50 petang' : '1.20 petang'})</p>
+              <p className="text-xs text-amber-100/80 mt-0.5">Tapak Perhimpunan / Padang • Melibatkan Tahun 3 – 6 sahaja (Imbasan QR PdP W1 bermula jam 8.00 pagi hingga 1.20 petang)</p>
             </div>
           </div>
           <span className="px-3 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            PdP Disambung 08:00 PG – {currentSchedule.darjah === 1 ? '12:50 PTG' : '01:20 PTG'}
+            PdP Disambung 08:00 PG – 01:20 PTG
           </span>
         </div>
 

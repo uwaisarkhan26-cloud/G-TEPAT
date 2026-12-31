@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Sparkles,
   Camera,
-  ShieldCheck,
   AlertTriangle
 } from 'lucide-react';
 import { SchoolLogo } from './SchoolLogo';
@@ -147,7 +146,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 Pintu Masuk Rasmi G-TEPAT (Live)
               </h2>
               <p className="text-[11px] text-amber-100/80 leading-relaxed">
-                Gunakan akaun <strong>DELIMa KPM (@moe-dl.edu.my)</strong> atau <strong>Google</strong> anda. Peranan Pentadbir &amp; Guru dikesan secara automatik dan semua imbasan QR terus disegerak ke Monitoring Live.
+                Gunakan akaun <strong>DELIMa (@moe-dl.edu.my)</strong> atau <strong>Google</strong> anda.
               </p>
             </div>
 
@@ -181,13 +180,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 {formError}
               </p>
             )}
-          </div>
-
-          <div className="p-3 rounded-2xl bg-emerald-950/50 border border-emerald-500/30 flex items-start gap-2.5 text-left">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <p className="text-[10.5px] text-emerald-100/90 leading-relaxed">
-              Demi keselamatan dan ketepatan rekod, log masuk kata laluan setempat telah ditutup. Semua akses menggunakan pengesahan rasmi <strong>Google / DELIMa</strong> supaya tiada rekod tercicir daripada Monitoring Live.
-            </p>
           </div>
         </div>
       </div>
