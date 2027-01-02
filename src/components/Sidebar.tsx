@@ -18,7 +18,8 @@ import {
   RotateCcw,
   UserCheck,
   Trophy,
-  Share2
+  Share2,
+  BookCheck
 } from 'lucide-react';
 import { SessionData } from '../types';
 import { SchoolLogo } from './SchoolLogo';
@@ -73,6 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'pengguna', label: 'Pengurusan Pengguna', icon: Users },
         { id: 'qr', label: 'Kod QR Kelas', icon: QrCode },
         { id: 'rekod', label: 'Rekod Kehadiran PdP', icon: ClipboardCheck },
+        { id: 'kawalan-kelas', label: 'Rekod Kawalan Kelas', icon: BookCheck, badge: 'AUTO', highlight: true },
         { id: 'analitik', label: 'Analitik & Graf', icon: PieChart },
         { id: 'laporan', label: 'Laporan Sistem / Cetak', icon: FileText, badge: 'FORMAL', highlight: true },
         { id: 'tetapan', label: 'Tetapan Sistem', icon: Sliders },

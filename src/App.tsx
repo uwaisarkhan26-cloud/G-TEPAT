@@ -52,6 +52,7 @@ import { ResetModal } from './components/ResetModal';
 import { ShareAppModal } from './components/ShareAppModal';
 import { ReliefView } from './components/ReliefView';
 import { SukanView } from './components/SukanView';
+import { KawalanKelasView } from './components/KawalanKelasView';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth } from './firebase';
 import {
@@ -1054,6 +1055,7 @@ export default function App() {
       case 'scan-qr': return 'Imbas QR Kelas (PdP)';
       case 'qr': return 'Panel Kod QR Kelas';
       case 'rekod': return 'Rekod Kehadiran PdP';
+      case 'kawalan-kelas': return 'Rekod Kawalan Kelas';
       case 'analitik': return 'Analitik & Graf';
       case 'laporan': return 'Laporan Sistem & Cetak Formal';
       case 'tetapan': return 'Tetapan Sistem';
@@ -1398,6 +1400,21 @@ export default function App() {
               onOpenFormalPrintModal={() => setIsFormalReportOpen(true)}
               firebaseUser={firebaseUser}
               isFirebaseAdmin={isFirebaseAdmin}
+            />
+          )}
+
+          {isAdmin && currentTab === 'kawalan-kelas' && (
+            <KawalanKelasView
+              timetable={timetable}
+              records={attendance}
+              classes={classes}
+              subjects={subjects}
+              users={users}
+              settings={settings}
+              onRefresh={handleManualRefresh}
+              isRefreshing={isSyncing}
+              onShowToast={showToast}
+              onNavigate={setCurrentTab}
             />
           )}
 
